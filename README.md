@@ -1,5 +1,9 @@
 # YiClean — Clean Android Client for Stock-Firmware Yi Home Cameras
 
+[![Android CI](https://github.com/bonuxq/YiClean/actions/workflows/ci.yml/badge.svg)](https://github.com/bonuxq/YiClean/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/bonuxq/YiClean)](https://github.com/bonuxq/YiClean/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **YiClean** is a lightweight, ad-free, paywall-free native Android client (Kotlin + Jetpack Compose) for **stock-firmware Yi Home / Kami cameras** — no custom firmware (`yi-hack`) required, works remotely across networks and countries over Yi's TNP / TUTK P2P & Relay transports.
 
 ## Why?
@@ -38,9 +42,14 @@ Requires JDK 17+ and Android SDK (`compileSdk = 36`, `minSdk = 26`).
 
 # Build debug APK
 ./gradlew assembleDebug
+
+# Build signed release APK (provide keystore via env vars or gitignored keystore.properties)
+./gradlew assembleRelease
 ```
 
-The output APK will be generated at `app/build/outputs/apk/debug/app-debug.apk`.
+The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk` and the release APK at `app/build/outputs/apk/release/app-release.apk`.
+
+To sign a release build locally without committing secrets, either export `YICLEAN_KEYSTORE_PATH`, `YICLEAN_KEYSTORE_PASSWORD`, `YICLEAN_KEY_ALIAS`, `YICLEAN_KEY_PASSWORD` or create a gitignored `keystore.properties` in the project root with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.
 
 ## Architecture
 - `com.bonux.yihome.cloud` — Yi Cloud API client (`/v4/users/login`, `/v5/devices/list`, `/v4/tnp/device_info`, `/v5/devices/password`), HMAC/AES crypto, and real-time P2P online probing.

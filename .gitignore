@@ -9,5 +9,8 @@ app/src/main/jniLibs/
 .DS_Store
 *.jks
 *.keystore
+*.p12
+*.pfx
+keystore.properties
 *.apk
 *.aab
