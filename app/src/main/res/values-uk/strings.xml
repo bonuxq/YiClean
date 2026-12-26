@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">YiClean</string>
+
+    <!-- Language picker -->
+    <string name="language_title">Мова</string>
+    <string name="language_system">Системна</string>
+    <string name="language_uk">Українська</string>
+    <string name="language_en">English</string>
+    <string name="language_ru">Русский</string>
+
+    <!-- Regions -->
+    <string name="region_europe">Європа</string>
+    <string name="region_usa">Північна Америка</string>
+    <string name="region_asia">Азія / Сінгапур</string>
+    <string name="region_china">Китай</string>
+
+    <!-- Login -->
+    <string name="login_subtitle">Прямий клієнт камер Yi Home без реклами та підписок</string>
+    <string name="login_region_label">Регіон акаунта</string>
+    <string name="login_email_label">Email</string>
+    <string name="login_password_label">Пароль</string>
+    <string name="login_show_password">Показати пароль</string>
+    <string name="login_sign_in">Увійти</string>
+    <string name="login_server_fmt">Сервер: %1$s</string>
+    <string name="login_enter_credentials">Введіть email та пароль</string>
+    <string name="login_auth_error">Помилка авторизації</string>
+
+    <!-- Camera list -->
+    <string name="cameras_title">Мої камери</string>
+    <string name="action_refresh">Оновити</string>
+    <string name="action_logout">Вийти</string>
+    <string name="action_retry">Повторити</string>
+    <string name="action_open">Відкрити</string>
+    <string name="action_cancel">Скасувати</string>
+    <string name="action_close">Закрити</string>
+    <string name="action_done">Готово</string>
+    <string name="action_back">Назад</string>
+    <string name="cameras_loading">Завантаження камер та перевірка мережі…</string>
+    <string name="cameras_empty_title">У цьому регіоні камер не знайдено</string>
+    <string name="cameras_empty_subtitle">Перевірте обраний регіон акаунта (%1$s)</string>
+    <string name="cameras_load_failed">Не вдалося завантажити список камер</string>
+    <string name="camera_status_online">У мережі</string>
+    <string name="camera_status_offline">Не в мережі</string>
+    <string name="camera_last_seen_fmt">була %1$s</string>
+    <string name="camera_watch">Дивитись</string>
+    <string name="camera_pin_title">PIN-код камери</string>
+    <string name="camera_pin_desc">Для «%1$s» увімкнено захист PIN-кодом.</string>
+    <string name="camera_pin_label">PIN</string>
+    <string name="camera_pin_empty">Введіть PIN-код камери</string>
+    <string name="camera_pin_invalid">Невірний PIN-код</string>
+    <string name="camera_pin_check_error">Помилка перевірки PIN</string>
+    <string name="camera_pin_rejected">Камера відхилила пароль — введіть PIN</string>
+
+    <!-- Player top & controls -->
+    <string name="player_settings">Налаштування камери</string>
+    <string name="player_reconnect">Перепідключити</string>
+    <string name="player_diagnostics">Діагностика</string>
+    <string name="player_fullscreen">Повний екран</string>
+    <string name="player_exit_fullscreen">Вийти з повного екрана</string>
+    <string name="player_via_relay">Через Relay</string>
+    <string name="player_force_relay">Форс Relay</string>
+    <string name="ctrl_live">LIVE</string>
+    <string name="ctrl_audio_on">Звук</string>
+    <string name="ctrl_audio_off">Тихо</string>
+    <string name="ctrl_mic_on">Говорю</string>
+    <string name="ctrl_mic_off">Мікрофон</string>
+    <string name="ctrl_rec_stop">Стоп</string>
+    <string name="ctrl_rec_start">Запис</string>
+    <string name="ctrl_snapshot">Знімок</string>
+    <string name="ctrl_ptz">PTZ</string>
+    <string name="player_mic_permission_needed">Потрібен дозвіл на мікрофон для голосового зв’язку</string>
+    <string name="player_no_active_frame">Немає активного кадру</string>
+    <string name="player_snapshot_saved">Знімок збережено: %1$s</string>
+    <string name="player_snapshot_error">Помилка збереження: %1$s</string>
+    <string name="player_video_saved">Відео збережено: %1$s</string>
+    <string name="player_video_not_saved">Запис не збережено: %1$s</string>
+
+    <!-- microSD Archive -->
+    <string name="sd_archive_title">Архів microSD</string>
+    <string name="sd_day_today">Сьогодні</string>
+    <string name="sd_day_yesterday">Вчора</string>
+    <string name="sd_seek_preview_fmt">Перемотка: %1$s</string>
+    <string name="sd_seek_hint">Торкніться або потягніть шкалу для перемотки</string>
+    <string name="sd_empty_day">За цей день записів на microSD не знайдено</string>
+    <string name="sd_duration_fmt">Тривалість: %1$s</string>
+    <string name="sd_play">Відтворити</string>
+    <string name="dur_hours_mins_fmt">%1$dг %2$dхв</string>
+    <string name="dur_mins_secs_fmt">%1$dхв %2$dс</string>
+    <string name="dur_secs_fmt">%1$dс</string>
+
+    <!-- SD status -->
+    <string name="sd_status_ok_space_fmt">OK (%1$d/%2$d МБ вільно)</string>
+    <string name="sd_status_installed">Встановлена</string>
+    <string name="sd_status_not_detected">Карту не знайдено</string>
+    <string name="sd_status_error">Помилка карти пам’яті</string>
+    <string name="sd_status_formatting">Форматування…</string>
+    <string name="sd_status_unsupported">Не підтримується</string>
+    <string name="sd_status_unknown">Невідомо</string>
+    <string name="sd_status_loading">завантаження…</string>
+
+    <!-- PTZ -->
+    <string name="ptz_title">Керування PTZ</string>
+    <string name="ptz_subtitle">Утримуйте стрілку для повороту</string>
+    <string name="ptz_tracking">Стеження</string>
+    <string name="ptz_up">Вгору</string>
+    <string name="ptz_down">Вниз</string>
+    <string name="ptz_left">Ліворуч</string>
+    <string name="ptz_right">Праворуч</string>
+    <string name="ptz_left_up">Ліворуч-вгору</string>
+    <string name="ptz_right_up">Праворуч-вгору</string>
+    <string name="ptz_left_down">Ліворуч-вниз</string>
+    <string name="ptz_right_down">Праворуч-вниз</string>
+    <string name="ptz_home">Додому</string>
+    <string name="ptz_add_preset">Точка</string>
+    <string name="ptz_add_preset_cd">Додати точку</string>
+    <string name="ptz_no_presets">Немає збережених точок</string>
+    <string name="ptz_preset_item_fmt">№%1$d</string>
+    <string name="ptz_delete_preset_cd">Видалити точку %1$d</string>
+
+    <!-- Settings dialog -->
+    <string name="settings_title">Налаштування камери</string>
+    <string name="settings_model_fw_fmt">Модель: %1$s · FW: %2$s</string>
+    <string name="settings_sd_fmt">microSD: %1$s</string>
+    <string name="settings_clock_hw_fmt">Годинник камери: %1$s · HW v%2$d</string>
+    <string name="settings_camera_on">Камеру увімкнено</string>
+    <string name="settings_camera_on_sub">Вимкнення переводить камеру в режим сну</string>
+    <string name="settings_led_on">Світлодіод стану</string>
+    <string name="settings_led_on_sub">Індикатор на корпусі камери</string>
+    <string name="settings_flip">Поворот зображення 180°</string>
+    <string name="settings_flip_sub">Для стельового кріплення камери</string>
+    <string name="settings_ir_title">Нічне бачення (ІЧ)</string>
+    <string name="settings_ir_auto">Авто</string>
+    <string name="settings_ir_on">Увімк</string>
+    <string name="settings_ir_off">Вимк</string>
+    <string name="settings_speaker_vol">Гучність динаміка камери</string>
+    <string name="settings_format_sd">Формат SD</string>
+    <string name="settings_reboot">Перезавантажити</string>
+    <string name="settings_format_confirm_title">Форматувати microSD?</string>
+    <string name="settings_format_confirm_body">Усі записи на карті пам’яті камери буде безповоротно видалено.</string>
+    <string name="settings_format_confirm_btn">Форматувати</string>
+    <string name="settings_reboot_confirm_title">Перезавантажити камеру?</string>
+    <string name="settings_reboot_confirm_body">Камера вимкнеться на 20–40 секунд і знову вийде в мережу.</string>
+    <string name="settings_reboot_confirm_btn">Перезавантажити</string>
+
+    <!-- Diagnostics -->
+    <string name="diag_title">Діагностика підключення</string>
+    <string name="diag_transport_fmt">Транспорт: %1$s (%2$s)</string>
+    <string name="diag_remote_fmt">Remote: %1$s</string>
+    <string name="diag_encryption_fmt">Шифрування медіа: %1$s</string>
+    <string name="diag_clock_fmt">Годинник камери: %1$s</string>
+    <string name="diag_sd_fmt">microSD: %1$s</string>
+    <string name="diag_video_fmt">Відео: %1$d×%2$d %3$s %4$dfps %5$dkbps</string>
+
+    <!-- Cloud errors -->
+    <string name="err_session_expired">Сесія завершилась — увійдіть знову</string>
+    <string name="err_invalid_email">Невірний формат email</string>
+    <string name="err_account_already_bound">Цей акаунт уже прив’язано</string>
+    <string name="err_account_not_found">Акаунт не знайдено — перевірте email і вибраний регіон</string>
+    <string name="err_wrong_password">Невірний пароль</string>
+    <string name="err_too_many_attempts">Забагато спроб входу — зачекайте кілька хвилин</string>
+    <string name="err_login_check_data">Помилка входу — перевірте дані акаунта</string>
+    <string name="err_account_needs_verification">Акаунт потребує підтвердження email або прив’язки</string>
+    <string name="err_wrong_credentials_or_region">Невірний email, пароль або регіон</string>
+    <string name="err_wrong_pin">Невірний PIN-код або пароль пристрою</string>
+    <string name="err_wrong_region">Акаунт зареєстровано в іншому регіоні — перемкніть регіон вище</string>
+    <string name="err_account_not_activated">Акаунт не активовано — підтвердіть його за посиланням у листі</string>
+    <string name="err_invalid_verify_code">Невірний або прострочений код підтвердження</string>
+    <string name="err_temp_service">Тимчасова помилка сервісу Yi — спробуйте ще раз</string>
+    <string name="err_login_code_fmt">Не вдалося увійти (код %1$d)</string>
+    <string name="err_server_http_fmt">Сервер Yi недоступний (HTTP %1$d)</string>
+    <string name="err_server_empty">Порожня відповідь від сервера Yi</string>
+    <string name="err_no_internet">Немає підключення до інтернету або сервер Yi недоступний</string>
+    <string name="err_server_timeout">Перевищено час очікування відповіді сервера Yi</string>
+    <string name="err_network_fmt">Помилка мережі: %1$s</string>
+    <string name="err_empty_auth_data">Сервер повернув порожні дані авторизації</string>
+    <string name="err_incomplete_session">Неповні дані сесії від сервера</string>
+
+    <!-- P2P & media status / feedback -->
+    <string name="p2p_connecting">Підключення…</string>
+    <string name="p2p_init_tnp">Ініціалізація TNP…</string>
+    <string name="p2p_init_tutk">Ініціалізація TUTK…</string>
+    <string name="p2p_connect_p2p">Підключення P2P…</string>
+    <string name="p2p_connect_relay">Підключення через Relay…</string>
+    <string name="p2p_connect_tutk">Підключення TUTK…</string>
+    <string name="p2p_timeout_trying_relay">Таймаут P2P, пробуємо Relay…</string>
+    <string name="p2p_channel_open">Канал відкрито, запуск відео…</string>
+    <string name="p2p_tutk_channel_open">Канал TUTK відкрито, запуск відео…</string>
+    <string name="p2p_streaming">Відеопотік активний</string>
+    <string name="p2p_disconnected">Відключено</string>
+    <string name="p2p_wrong_password_auth_fmt">Невірний пароль / PIN камери (auth=%1$d)</string>
+    <string name="p2p_wrong_password_tutk">Невірний пароль / PIN камери (-20009)</string>
+    <string name="p2p_max_sessions">Перевищено кількість одночасних підключень до камери</string>
+    <string name="p2p_camera_closed_session">Камера розірвала сесію</string>
+    <string name="p2p_stream_desync_fmt">Розсинхронізація потоку (ch%1$d, size=%2$d)</string>
+    <string name="p2p_send_cmd_error_fmt">Помилка відправки команди (%1$s)</string>
+    <string name="p2p_tnp_exception_fmt">Помилка TNP: %1$s</string>
+    <string name="p2p_tutk_exception_fmt">Помилка TUTK: %1$s</string>
+    <string name="p2p_no_video_timeout">Немає відеоданих від камери (таймаут)</string>
+    <string name="p2p_sd_format_started">Форматування microSD запущено</string>
+    <string name="p2p_reboot_sent">Команду перезавантаження надіслано на камеру</string>
+    <string name="p2p_err_offline">Камера не в мережі (%1$d)</string>
+    <string name="p2p_err_timeout">Таймаут підключення до камери (%1$d)</string>
+    <string name="p2p_err_max_sessions_fmt">Забагато активних підключень до камери (%1$d)</string>
+    <string name="p2p_err_closed_remote">Камера закрила з’єднання (%1$d)</string>
+    <string name="p2p_err_closed_timeout">З’єднання обірвалося за таймаутом (%1$d)</string>
+    <string name="p2p_err_server_unavailable">P2P/Relay сервер тимчасово недоступний (%1$d)</string>
+    <string name="p2p_err_generic_tnp_fmt">Помилка P2P TNP (%1$d)</string>
+    <string name="p2p_err_generic_tutk_fmt">Помилка TUTK (%1$d)</string>
+    <string name="media_mic_open_failed">Не вдалося відкрити мікрофон</string>
+    <string name="media_mic_error_fmt">Помилка мікрофона: %1$s</string>
+    <string name="media_rec_not_active">Запис не активний</string>
+    <string name="media_rec_no_keyframe">Ще не записався жоден ключовий кадр</string>
+    <string name="media_store_create_failed">MediaStore відмовив у створенні файлу</string>
+    <string name="media_store_stream_failed">Не вдалося відкрити потік запису</string>
+</resources>

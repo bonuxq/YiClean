@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">YiClean</string>
+
+    <!-- Language picker -->
+    <string name="language_title">Language</string>
+    <string name="language_system">System default</string>
+    <string name="language_uk">Українська</string>
+    <string name="language_en">English</string>
+    <string name="language_ru">Русский</string>
+
+    <!-- Regions -->
+    <string name="region_europe">Europe</string>
+    <string name="region_usa">North America</string>
+    <string name="region_asia">Asia / Singapore</string>
+    <string name="region_china">China</string>
+
+    <!-- Login -->
+    <string name="login_subtitle">Direct Yi Home camera client without ads or subscriptions</string>
+    <string name="login_region_label">Account region</string>
+    <string name="login_email_label">Email</string>
+    <string name="login_password_label">Password</string>
+    <string name="login_show_password">Show password</string>
+    <string name="login_sign_in">Sign in</string>
+    <string name="login_server_fmt">Server: %1$s</string>
+    <string name="login_enter_credentials">Enter email and password</string>
+    <string name="login_auth_error">Authentication failed</string>
+
+    <!-- Camera list -->
+    <string name="cameras_title">My cameras</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_logout">Log out</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_open">Open</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_done">Done</string>
+    <string name="action_back">Back</string>
+    <string name="cameras_loading">Loading cameras and checking status…</string>
+    <string name="cameras_empty_title">No cameras found in this region</string>
+    <string name="cameras_empty_subtitle">Check the selected account region (%1$s)</string>
+    <string name="cameras_load_failed">Failed to load camera list</string>
+    <string name="camera_status_online">Online</string>
+    <string name="camera_status_offline">Offline</string>
+    <string name="camera_last_seen_fmt">last seen %1$s</string>
+    <string name="camera_watch">Watch</string>
+    <string name="camera_pin_title">Camera PIN</string>
+    <string name="camera_pin_desc">PIN protection is enabled for “%1$s”.</string>
+    <string name="camera_pin_label">PIN</string>
+    <string name="camera_pin_empty">Enter the camera PIN</string>
+    <string name="camera_pin_invalid">Incorrect PIN</string>
+    <string name="camera_pin_check_error">PIN verification failed</string>
+    <string name="camera_pin_rejected">Camera rejected password — enter PIN</string>
+
+    <!-- Player top & controls -->
+    <string name="player_settings">Camera settings</string>
+    <string name="player_reconnect">Reconnect</string>
+    <string name="player_diagnostics">Diagnostics</string>
+    <string name="player_fullscreen">Fullscreen</string>
+    <string name="player_exit_fullscreen">Exit fullscreen</string>
+    <string name="player_via_relay">Via Relay</string>
+    <string name="player_force_relay">Force Relay</string>
+    <string name="ctrl_live">LIVE</string>
+    <string name="ctrl_audio_on">Sound</string>
+    <string name="ctrl_audio_off">Muted</string>
+    <string name="ctrl_mic_on">Speaking</string>
+    <string name="ctrl_mic_off">Mic</string>
+    <string name="ctrl_rec_stop">Stop</string>
+    <string name="ctrl_rec_start">Record</string>
+    <string name="ctrl_snapshot">Snapshot</string>
+    <string name="ctrl_ptz">PTZ</string>
+    <string name="player_mic_permission_needed">Microphone permission is required for two-way audio</string>
+    <string name="player_no_active_frame">No active video frame</string>
+    <string name="player_snapshot_saved">Snapshot saved: %1$s</string>
+    <string name="player_snapshot_error">Save failed: %1$s</string>
+    <string name="player_video_saved">Video saved: %1$s</string>
+    <string name="player_video_not_saved">Recording not saved: %1$s</string>
+
+    <!-- microSD Archive -->
+    <string name="sd_archive_title">microSD Archive</string>
+    <string name="sd_day_today">Today</string>
+    <string name="sd_day_yesterday">Yesterday</string>
+    <string name="sd_seek_preview_fmt">Seek: %1$s</string>
+    <string name="sd_seek_hint">Tap or drag the timeline to seek</string>
+    <string name="sd_empty_day">No microSD recordings found for this day</string>
+    <string name="sd_duration_fmt">Duration: %1$s</string>
+    <string name="sd_play">Play</string>
+    <string name="dur_hours_mins_fmt">%1$dh %2$dm</string>
+    <string name="dur_mins_secs_fmt">%1$dm %2$ds</string>
+    <string name="dur_secs_fmt">%1$ds</string>
+
+    <!-- SD status -->
+    <string name="sd_status_ok_space_fmt">OK (%1$d/%2$d MB free)</string>
+    <string name="sd_status_installed">Installed</string>
+    <string name="sd_status_not_detected">No card detected</string>
+    <string name="sd_status_error">Memory card error</string>
+    <string name="sd_status_formatting">Formatting…</string>
+    <string name="sd_status_unsupported">Unsupported</string>
+    <string name="sd_status_unknown">Unknown</string>
+    <string name="sd_status_loading">loading…</string>
+
+    <!-- PTZ -->
+    <string name="ptz_title">PTZ Control</string>
+    <string name="ptz_subtitle">Hold an arrow to pan or tilt</string>
+    <string name="ptz_tracking">Tracking</string>
+    <string name="ptz_up">Up</string>
+    <string name="ptz_down">Down</string>
+    <string name="ptz_left">Left</string>
+    <string name="ptz_right">Right</string>
+    <string name="ptz_left_up">Up-left</string>
+    <string name="ptz_right_up">Up-right</string>
+    <string name="ptz_left_down">Down-left</string>
+    <string name="ptz_right_down">Down-right</string>
+    <string name="ptz_home">Home</string>
+    <string name="ptz_add_preset">Preset</string>
+    <string name="ptz_add_preset_cd">Add preset</string>
+    <string name="ptz_no_presets">No saved presets</string>
+    <string name="ptz_preset_item_fmt">#%1$d</string>
+    <string name="ptz_delete_preset_cd">Delete preset %1$d</string>
+
+    <!-- Settings dialog -->
+    <string name="settings_title">Camera settings</string>
+    <string name="settings_model_fw_fmt">Model: %1$s · FW: %2$s</string>
+    <string name="settings_sd_fmt">microSD: %1$s</string>
+    <string name="settings_clock_hw_fmt">Camera clock: %1$s · HW v%2$d</string>
+    <string name="settings_camera_on">Camera enabled</string>
+    <string name="settings_camera_on_sub">Turning off puts the camera into sleep mode</string>
+    <string name="settings_led_on">Status LED</string>
+    <string name="settings_led_on_sub">Indicator light on the camera body</string>
+    <string name="settings_flip">Rotate image 180°</string>
+    <string name="settings_flip_sub">For ceiling-mounted cameras</string>
+    <string name="settings_ir_title">Night vision (IR)</string>
+    <string name="settings_ir_auto">Auto</string>
+    <string name="settings_ir_on">On</string>
+    <string name="settings_ir_off">Off</string>
+    <string name="settings_speaker_vol">Camera speaker volume</string>
+    <string name="settings_format_sd">Format SD</string>
+    <string name="settings_reboot">Reboot</string>
+    <string name="settings_format_confirm_title">Format microSD?</string>
+    <string name="settings_format_confirm_body">All recordings on the camera memory card will be permanently erased.</string>
+    <string name="settings_format_confirm_btn">Format</string>
+    <string name="settings_reboot_confirm_title">Reboot camera?</string>
+    <string name="settings_reboot_confirm_body">The camera will go offline for 20–40 seconds and then reconnect.</string>
+    <string name="settings_reboot_confirm_btn">Reboot</string>
+
+    <!-- Diagnostics -->
+    <string name="diag_title">Connection diagnostics</string>
+    <string name="diag_transport_fmt">Transport: %1$s (%2$s)</string>
+    <string name="diag_remote_fmt">Remote: %1$s</string>
+    <string name="diag_encryption_fmt">Media encryption: %1$s</string>
+    <string name="diag_clock_fmt">Camera clock: %1$s</string>
+    <string name="diag_sd_fmt">microSD: %1$s</string>
+    <string name="diag_video_fmt">Video: %1$d×%2$d %3$s %4$dfps %5$dkbps</string>
+
+    <!-- Cloud errors -->
+    <string name="err_session_expired">Session expired — please sign in again</string>
+    <string name="err_invalid_email">Invalid email format</string>
+    <string name="err_account_already_bound">This account is already linked</string>
+    <string name="err_account_not_found">Account not found — check your email and selected region</string>
+    <string name="err_wrong_password">Incorrect password</string>
+    <string name="err_too_many_attempts">Too many login attempts — please wait a few minutes</string>
+    <string name="err_login_check_data">Sign-in error — check your account credentials</string>
+    <string name="err_account_needs_verification">Account requires email verification or linking</string>
+    <string name="err_wrong_credentials_or_region">Wrong email, password, or region</string>
+    <string name="err_wrong_pin">Wrong PIN or device password</string>
+    <string name="err_wrong_region">Account is registered in another region — switch region above</string>
+    <string name="err_account_not_activated">Account not activated — confirm via the email link</string>
+    <string name="err_invalid_verify_code">Invalid or expired verification code</string>
+    <string name="err_temp_service">Temporary Yi service error — please try again</string>
+    <string name="err_login_code_fmt">Sign-in failed (code %1$d)</string>
+    <string name="err_server_http_fmt">Yi server unavailable (HTTP %1$d)</string>
+    <string name="err_server_empty">Empty response from Yi server</string>
+    <string name="err_no_internet">No internet connection or Yi server unreachable</string>
+    <string name="err_server_timeout">Timed out waiting for Yi server</string>
+    <string name="err_network_fmt">Network error: %1$s</string>
+    <string name="err_empty_auth_data">Server returned empty auth data</string>
+    <string name="err_incomplete_session">Incomplete session data from server</string>
+
+    <!-- P2P & media status / feedback -->
+    <string name="p2p_connecting">Connecting…</string>
+    <string name="p2p_init_tnp">Initializing TNP…</string>
+    <string name="p2p_init_tutk">Initializing TUTK…</string>
+    <string name="p2p_connect_p2p">Connecting P2P…</string>
+    <string name="p2p_connect_relay">Connecting via Relay…</string>
+    <string name="p2p_connect_tutk">Connecting TUTK…</string>
+    <string name="p2p_timeout_trying_relay">P2P timed out, trying Relay…</string>
+    <string name="p2p_channel_open">Channel open, starting video…</string>
+    <string name="p2p_tutk_channel_open">TUTK channel open, starting video…</string>
+    <string name="p2p_streaming">Video stream active</string>
+    <string name="p2p_disconnected">Disconnected</string>
+    <string name="p2p_wrong_password_auth_fmt">Wrong camera password / PIN (auth=%1$d)</string>
+    <string name="p2p_wrong_password_tutk">Wrong camera password / PIN (-20009)</string>
+    <string name="p2p_max_sessions">Maximum simultaneous camera connections reached</string>
+    <string name="p2p_camera_closed_session">Camera closed the session</string>
+    <string name="p2p_stream_desync_fmt">Stream desynchronized (ch%1$d, size=%2$d)</string>
+    <string name="p2p_send_cmd_error_fmt">Command send error (%1$s)</string>
+    <string name="p2p_tnp_exception_fmt">TNP error: %1$s</string>
+    <string name="p2p_tutk_exception_fmt">TUTK error: %1$s</string>
+    <string name="p2p_no_video_timeout">No video data from camera (timeout)</string>
+    <string name="p2p_sd_format_started">microSD formatting started</string>
+    <string name="p2p_reboot_sent">Reboot command sent to camera</string>
+    <string name="p2p_err_offline">Camera is offline (%1$d)</string>
+    <string name="p2p_err_timeout">Connection to camera timed out (%1$d)</string>
+    <string name="p2p_err_max_sessions_fmt">Too many active connections to camera (%1$d)</string>
+    <string name="p2p_err_closed_remote">Camera closed connection (%1$d)</string>
+    <string name="p2p_err_closed_timeout">Connection dropped due to timeout (%1$d)</string>
+    <string name="p2p_err_server_unavailable">P2P/Relay server temporarily unavailable (%1$d)</string>
+    <string name="p2p_err_generic_tnp_fmt">TNP P2P error (%1$d)</string>
+    <string name="p2p_err_generic_tutk_fmt">TUTK error (%1$d)</string>
+    <string name="media_mic_open_failed">Failed to open microphone</string>
+    <string name="media_mic_error_fmt">Microphone error: %1$s</string>
+    <string name="media_rec_not_active">Recording is not active</string>
+    <string name="media_rec_no_keyframe">No keyframe recorded yet</string>
+    <string name="media_store_create_failed">MediaStore refused to create file</string>
+    <string name="media_store_stream_failed">Failed to open output stream</string>
+</resources>
