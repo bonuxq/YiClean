@@ -2,7 +2,9 @@ package com.bonux.yihome
 
 import com.bonux.yihome.cloud.P2pTransportType
 import com.bonux.yihome.cloud.YiCloudClient
+import com.bonux.yihome.cloud.YiCloudException
 import com.bonux.yihome.cloud.YiCrypto
+import org.json.JSONObject
 import com.bonux.yihome.media.AudioDecoder
 import com.bonux.yihome.media.Mp4ClipRecorder
 import com.bonux.yihome.media.TalkbackEncoder
@@ -222,6 +224,44 @@ class YiProtocolTest {
         assertEquals(R.string.err_wrong_region, YiCloudClient.errorResIdForCode(30301))
         assertEquals(R.string.err_account_not_activated, YiCloudClient.errorResIdForCode(40110))
         assertEquals(null, YiCloudClient.errorResIdForCode(99999))
+    }
+
+    @Test
+    fun devicePinHashingAndPasswordResponseParsing() {
+        val uid = "ABCD1234EFGH5678XYZ"
+        assertEquals("", YiCrypto.hashDevicePin("", uid))
+        val pinHash = YiCrypto.hashDevicePin("1234", uid)
+        assertEquals(28, pinHash.length) // 20-byte HMAC-SHA1 in Base64 = 28 chars
+        assertEquals(pinHash, YiCrypto.hashDevicePin("1234", uid))
+
+        // Build encrypted password JSONObject {"code":20000,"data":{"password":"<hex>"}}
+        val key = uid.substring(0, 16).toByteArray(Charsets.UTF_8)
+        val plain = "freshPwd1234567"
+        val encCipher = Cipher.getInstance("AES/ECB/PKCS5Padding")
+        encCipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"))
+        val hex = encCipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+        val jsonObj = JSONObject().apply {
+            put("code", 20000)
+            put("data", JSONObject().apply { put("password", hex) })
+        }
+        assertEquals(plain, YiCloudClient.parseDevicePasswordResponse(uid, jsonObj))
+
+        val emptyPwdObj = JSONObject().apply {
+            put("code", 20000)
+            put("data", JSONObject().apply { put("password", "") })
+        }
+        assertEquals("888888", YiCloudClient.parseDevicePasswordResponse(uid, emptyPwdObj))
+
+        val pinRequired = JSONObject().apply { put("code", YiCloudClient.CODE_PIN_REQUIRED) }
+        var caughtCode = 0
+        try {
+            YiCloudClient.parseDevicePasswordResponse(uid, pinRequired)
+        } catch (e: YiCloudException) {
+            caughtCode = e.code
+        }
+        assertEquals(YiCloudClient.CODE_PIN_REQUIRED, caughtCode)
     }
 
     @Test

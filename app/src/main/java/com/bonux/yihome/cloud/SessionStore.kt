@@ -59,6 +59,16 @@ class SessionStore(context: Context) {
 
     fun getDevicePinPassword(uid: String): String? = prefs.getString("pin_pwd_$uid", null)
 
+    fun saveDevicePinCode(uid: String, pinCode: String) {
+        prefs.edit().putString("pin_code_$uid", pinCode).apply()
+    }
+
+    fun getDevicePinCode(uid: String): String = prefs.getString("pin_code_$uid", "").orEmpty()
+
+    fun clearDevicePinCache(uid: String) {
+        prefs.edit().remove("pin_pwd_$uid").remove("pin_code_$uid").apply()
+    }
+
     fun saveTnpInitString(initString: String) {
         if (initString.isNotBlank()) {
             prefs.edit().putString(KEY_TNP_INIT, initString).apply()

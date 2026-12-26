@@ -101,7 +101,8 @@ data class YiDevice(
     val p2pId: String = uid,
     val transportType: P2pTransportType = P2pTransportType.detect(p2pId),
     val tnpServerString: String = "",
-    val tnpLicenseKey: String = ""
+    val tnpLicenseKey: String = "",
+    val reconnectNonce: Int = 0
 ) {
     val tnpDeviceLicenseKey: String
         get() = tnpLicenseKey.substringBefore(":")

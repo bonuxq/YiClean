@@ -178,6 +178,7 @@
 
     <!-- P2P & media status / feedback -->
     <string name="p2p_connecting">Connecting…</string>
+    <string name="p2p_refreshing_password">Refreshing camera password…</string>
     <string name="p2p_init_tnp">Initializing TNP…</string>
     <string name="p2p_init_tutk">Initializing TUTK…</string>
     <string name="p2p_connect_p2p">Connecting P2P…</string>

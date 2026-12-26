@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
 
                     activeDevice != null -> CameraPlayerScreen(
                         device = activeDevice,
+                        isRefreshingPassword = state.isRefreshingDevicePassword,
                         onBack = viewModel::closePlayer,
                         onPasswordInvalid = viewModel::requestPinForActiveDevice
                     )

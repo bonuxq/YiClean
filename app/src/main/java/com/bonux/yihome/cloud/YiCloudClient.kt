@@ -166,27 +166,20 @@ class YiCloudClient {
     suspend fun fetchDevicePasswordWithPin(
         session: YiSession,
         uid: String,
-        pinCode: String
+        pinCode: String = ""
     ): String = withContext(Dispatchers.IO) {
         val params = LinkedHashMap<String, String>()
         params["seq"] = "1"
         params["userid"] = session.userId
         params["uid"] = uid
-        params["pincode"] = pinCode
+        params["pincode"] = YiCrypto.hashDevicePin(pinCode, uid)
         val hmac = YiCrypto.signQueryParams(params, session.token, session.tokenSecret)
 
         val requestParams = LinkedHashMap(params)
         requestParams["hmac"] = hmac
 
         val json = executeGet(session.region, "/v5/devices/password", requestParams)
-        val code = json.optInt("code", -1)
-        if (code != 20000) {
-            throw cloudError(code, json.optString("msg"))
-        }
-        val raw = json.optString("data").ifBlank {
-            json.optJSONObject("data")?.optString("password").orEmpty()
-        }
-        YiCrypto.decryptDevicePassword(uid, raw)
+        parseDevicePasswordResponse(uid, json)
     }
 
     private fun parseDevice(obj: JSONObject, isChina: Boolean): YiDevice {
@@ -291,6 +284,22 @@ class YiCloudClient {
     }
 
     companion object {
+        const val CODE_PIN_REQUIRED = 51125
+
+        fun parseDevicePasswordResponse(uid: String, json: JSONObject): String {
+            val code = json.optInt("code", -1)
+            if (code != 20000) {
+                throw cloudError(code, json.optString("msg"))
+            }
+            val dataObj = json.optJSONObject("data")
+            val rawHex = if (dataObj != null) {
+                dataObj.optString("password", "")
+            } else {
+                json.optString("data", "")
+            }
+            return YiCrypto.decryptDevicePassword(uid, rawHex)
+        }
+
         @StringRes
         fun errorResIdForCode(code: Int): Int? = when (code) {
             20202 -> R.string.err_session_expired
@@ -302,7 +311,7 @@ class YiCloudClient {
             20247 -> R.string.err_login_check_data
             20280, 20281, 20282 -> R.string.err_account_needs_verification
             20103, 20104, 20105, 20106 -> R.string.err_wrong_credentials_or_region
-            20200 -> R.string.err_wrong_pin
+            20200, CODE_PIN_REQUIRED -> R.string.err_wrong_pin
             30301 -> R.string.err_wrong_region
             40110 -> R.string.err_account_not_activated
             40120, 40124 -> R.string.err_invalid_verify_code
@@ -337,7 +346,7 @@ class YiCloudClient {
                 20247 -> "Sign-in error — check your account credentials"
                 20280, 20281, 20282 -> "Account requires email verification or linking"
                 20103, 20104, 20105, 20106 -> "Wrong email, password, or region"
-                20200 -> "Wrong PIN or device password"
+                20200, CODE_PIN_REQUIRED -> "Wrong PIN or device password"
                 30301 -> "Account is registered in another region — switch region above"
                 40110 -> "Account not activated — confirm via the email link"
                 40120, 40124 -> "Invalid or expired verification code"

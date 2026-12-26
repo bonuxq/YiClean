@@ -5,10 +5,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bonux.yihome.R
 import com.bonux.yihome.YiCleanApp
+import com.bonux.yihome.cloud.YiCloudClient
 import com.bonux.yihome.cloud.YiCloudException
 import com.bonux.yihome.cloud.YiDevice
 import com.bonux.yihome.cloud.YiRegion
 import com.bonux.yihome.cloud.YiSession
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +27,7 @@ data class AppUiState(
     val isLoadingDevices: Boolean = false,
     val devicesError: UiText? = null,
     val activeDevice: YiDevice? = null,
+    val isRefreshingDevicePassword: Boolean = false,
     val pinPromptDevice: YiDevice? = null,
     val pinError: UiText? = null,
     val isVerifyingPin: Boolean = false
@@ -34,6 +37,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as YiCleanApp
     private val store = app.sessionStore
     private val cloud = app.cloudClient
+    private val passwordRetryCountByUid = mutableMapOf<String, Int>()
 
     private val _state = MutableStateFlow(
         AppUiState(
@@ -133,10 +137,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openDevice(device: YiDevice) {
+        passwordRetryCountByUid[device.uid] = 0
         if (device.hasPincode && device.viewPassword.isBlank()) {
             _state.update { it.copy(pinPromptDevice = device, pinError = null) }
         } else {
-            _state.update { it.copy(activeDevice = device) }
+            _state.update { it.copy(activeDevice = device, isRefreshingDevicePassword = false) }
         }
     }
 
@@ -161,8 +166,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     return@launch
                 }
+                store.saveDevicePinCode(device.uid, pin.trim())
                 store.saveDevicePinPassword(device.uid, decryptedPwd)
-                val updated = device.copy(viewPassword = decryptedPwd)
+                passwordRetryCountByUid[device.uid] = 0
+                val updated = device.copy(
+                    viewPassword = decryptedPwd,
+                    reconnectNonce = device.reconnectNonce + 1
+                )
                 _state.update { st ->
                     st.copy(
                         devices = st.devices.map { if (it.uid == updated.uid) updated else it },
@@ -187,18 +197,95 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun requestPinForActiveDevice() {
+        val session = _state.value.session ?: return
         val dev = _state.value.activeDevice ?: return
-        _state.update {
-            it.copy(
-                activeDevice = null,
-                pinPromptDevice = dev.copy(viewPassword = ""),
-                pinError = UiText.Resource(R.string.camera_pin_rejected)
-            )
+        if (_state.value.isRefreshingDevicePassword) return
+
+        val attempt = passwordRetryCountByUid[dev.uid] ?: 0
+        if (attempt >= 3) {
+            if (dev.hasPincode) {
+                store.clearDevicePinCache(dev.uid)
+                _state.update {
+                    it.copy(
+                        activeDevice = null,
+                        isRefreshingDevicePassword = false,
+                        pinPromptDevice = dev.copy(viewPassword = ""),
+                        pinError = UiText.Resource(R.string.camera_pin_rejected)
+                    )
+                }
+            }
+            return
+        }
+
+        passwordRetryCountByUid[dev.uid] = attempt + 1
+        _state.update { it.copy(isRefreshingDevicePassword = true) }
+
+        viewModelScope.launch {
+            try {
+                if (attempt > 0) {
+                    delay(1500L)
+                }
+                val savedPin = store.getDevicePinCode(dev.uid)
+                val freshPassword = cloud.fetchDevicePasswordWithPin(session, dev.uid, savedPin)
+                val curActive = _state.value.activeDevice
+                if (curActive == null || curActive.uid != dev.uid) {
+                    _state.update { it.copy(isRefreshingDevicePassword = false) }
+                    return@launch
+                }
+                if (freshPassword.isBlank() || freshPassword == "000000000000000") {
+                    if (dev.hasPincode) {
+                        store.clearDevicePinCache(dev.uid)
+                        _state.update {
+                            it.copy(
+                                activeDevice = null,
+                                isRefreshingDevicePassword = false,
+                                pinPromptDevice = dev.copy(viewPassword = ""),
+                                pinError = UiText.Resource(R.string.camera_pin_rejected)
+                            )
+                        }
+                    } else {
+                        _state.update { it.copy(isRefreshingDevicePassword = false) }
+                    }
+                    return@launch
+                }
+
+                if (dev.hasPincode) {
+                    store.saveDevicePinPassword(dev.uid, freshPassword)
+                }
+                val updated = curActive.copy(
+                    viewPassword = freshPassword,
+                    reconnectNonce = curActive.reconnectNonce + 1
+                )
+                _state.update { st ->
+                    st.copy(
+                        devices = st.devices.map { if (it.uid == updated.uid) updated else it },
+                        activeDevice = updated,
+                        isRefreshingDevicePassword = false
+                    )
+                }
+            } catch (e: YiCloudException) {
+                if (e.code == YiCloudClient.CODE_PIN_REQUIRED || e.code == 20200 || dev.hasPincode) {
+                    store.clearDevicePinCache(dev.uid)
+                    _state.update {
+                        it.copy(
+                            activeDevice = null,
+                            isRefreshingDevicePassword = false,
+                            pinPromptDevice = dev.copy(hasPincode = true, viewPassword = ""),
+                            pinError = UiText.Resource(R.string.camera_pin_rejected)
+                        )
+                    }
+                } else {
+                    _state.update { it.copy(isRefreshingDevicePassword = false) }
+                }
+            } catch (_: Exception) {
+                _state.update { it.copy(isRefreshingDevicePassword = false) }
+            }
         }
     }
 
     fun closePlayer() {
-        _state.update { it.copy(activeDevice = null) }
+        _state.value.activeDevice?.uid?.let { passwordRetryCountByUid.remove(it) }
+        _state.update { it.copy(activeDevice = null, isRefreshingDevicePassword = false) }
     }
 
     fun logout(message: UiText? = null) {

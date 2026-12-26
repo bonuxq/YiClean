@@ -61,7 +61,10 @@ class TnpCameraClient(
     private var legacyChunksReceived: Int = 0
     private val legacyAccumulated = mutableListOf<SdRecordSegment>()
 
-    private val noncePrefix = YiCrypto.genNonce(7)
+    @Volatile
+    private var noncePrefix: String = YiCrypto.genNonce(7)
+    @Volatile
+    private var deviceInfoRequested: Boolean = false
     private val cmdSeq = AtomicInteger(0)
     private val talkSeq = AtomicInteger(0)
     private val ioQueue = LinkedBlockingQueue<IoCtrlCommand>()
@@ -144,6 +147,8 @@ class TnpCameraClient(
 
     override fun connect(forceRelayOverride: Boolean) {
         if (!running.compareAndSet(false, true)) return
+        noncePrefix = YiCrypto.genNonce(7)
+        deviceInfoRequested = false
         hasReceivedFirstFrame = false
         isSdPlaybackMode = false
         awaitingKeyFrameForUseCount = true
@@ -249,7 +254,6 @@ class TnpCameraClient(
                 listener.onStateChanged(StreamConnectionState.CONNECTED, context.getString(R.string.p2p_channel_open))
                 startWorkerThreads()
                 startLive(currentResolution)
-                requestDeviceInfo()
             } catch (t: Throwable) {
                 listener.onLog("TNP exception: ${t.message}")
                 failWithError(context.getString(R.string.p2p_tnp_exception_fmt, t.message ?: t.javaClass.simpleName))
@@ -807,8 +811,17 @@ class TnpCameraClient(
             failWithError(context.getString(R.string.p2p_wrong_password_auth_fmt, ioHead.authResult))
             return
         }
+        if (ioHead.authResult == 4) {
+            listener.onLog("TNP authResult=4 (nonce reset), refreshing noncePrefix")
+            noncePrefix = YiCrypto.genNonce(7)
+            return
+        }
         if (ioHead.authResult != 0) {
             return
+        }
+        if (!deviceInfoRequested) {
+            deviceInfoRequested = true
+            requestDeviceInfo()
         }
 
         when (ioHead.commandType) {

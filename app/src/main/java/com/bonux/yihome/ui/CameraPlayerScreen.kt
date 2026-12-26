@@ -131,6 +131,7 @@ import java.util.Locale
 @Composable
 fun CameraPlayerScreen(
     device: YiDevice,
+    isRefreshingPassword: Boolean = false,
     onBack: () -> Unit,
     onPasswordInvalid: () -> Unit
 ) {
@@ -200,7 +201,7 @@ fun CameraPlayerScreen(
 
     val dayKeyFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
 
-    val streamClient = remember(device.uid, device.viewPassword) {
+    val streamClient = remember(device.uid, device.viewPassword, device.reconnectNonce) {
         CameraStreamClient.create(
             context = context,
             device = device,
@@ -406,7 +407,8 @@ fun CameraPlayerScreen(
         }
     }
 
-    DisposableEffect(device.uid, device.viewPassword) {
+    DisposableEffect(device.uid, device.viewPassword, device.reconnectNonce) {
+        sdRequestedInitial = false
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         videoDecoder.start()
         audioDecoder.start()
@@ -431,6 +433,9 @@ fun CameraPlayerScreen(
     LaunchedEffect(connectionState) {
         if (connectionState == StreamConnectionState.STREAMING && !sdRequestedInitial) {
             sdRequestedInitial = true
+            if (deviceInfo == null) {
+                streamClient.requestDeviceInfo()
+            }
             streamClient.requestSdAvailableDays(30)
             requestDaySdEvents(selectedDayOffset)
         }
@@ -662,7 +667,7 @@ fun CameraPlayerScreen(
             }
 
             // Loading / error overlay
-            if (connectionState != StreamConnectionState.STREAMING) {
+            if (connectionState != StreamConnectionState.STREAMING || isRefreshingPassword) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -674,18 +679,25 @@ fun CameraPlayerScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.padding(20.dp)
                     ) {
-                        if (connectionState == StreamConnectionState.CONNECTING ||
+                        if (isRefreshingPassword ||
+                            connectionState == StreamConnectionState.CONNECTING ||
                             connectionState == StreamConnectionState.CONNECTED
                         ) {
                             CircularProgressIndicator(color = YiColors.Accent, strokeWidth = 3.dp)
                         }
                         Text(
-                            text = statusMessage,
+                            text = if (isRefreshingPassword) {
+                                stringResource(R.string.p2p_refreshing_password)
+                            } else {
+                                statusMessage
+                            },
                             color = Color.White,
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        if (connectionState == StreamConnectionState.ERROR ||
-                            connectionState == StreamConnectionState.DISCONNECTED
+                        if (!isRefreshingPassword && (
+                                connectionState == StreamConnectionState.ERROR ||
+                                    connectionState == StreamConnectionState.DISCONNECTED
+                            )
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(onClick = { reconnect(forceRelay = false) }) {

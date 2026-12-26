@@ -54,6 +54,16 @@ object YiCrypto {
         return if (sig.length > 15) sig.substring(0, 15) else sig
     }
 
+    /**
+     * Matches official com.ants360.yicamera.util.h1.a(pinCode, uid):
+     * Empty PIN stays ""; non-empty PIN is Base64(HMAC-SHA1(key = uid, data = pinCode)).
+     */
+    fun hashDevicePin(pinCode: String, uid: String): String {
+        if (pinCode.isEmpty()) return ""
+        val key = uid.ifBlank { "04b1aa5fb31e185f" }
+        return hmacSha1Base64(key, pinCode)
+    }
+
     fun decryptVideoIFrameInPlace(frameData: ByteArray, viewPassword: String) {
         if (frameData.size < 36 || viewPassword.isEmpty()) return
         val key = "${viewPassword}0".toByteArray(StandardCharsets.US_ASCII)
