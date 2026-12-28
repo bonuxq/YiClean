@@ -12,8 +12,6 @@ import android.provider.MediaStore
 import com.bonux.yihome.R
 import com.bonux.yihome.p2p.AvFrame
 import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -22,192 +20,234 @@ import java.util.Locale
 class Mp4ClipRecorder(
     private val context: Context,
     private val cameraName: String,
+    val range: ClipRange? = null,
     private val onLog: (String) -> Unit = {}
 ) {
-    private val lock = Any()
-    private var active = false
+    private val clock = range?.let { ArchiveClock(it) }
+    private val resolver = context.contentResolver
+    private var uri: android.net.Uri? = null
+    private var fileName = ""
     private var muxer: MediaMuxer? = null
-    private var tempFile: File? = null
-    private var videoTrackIndex = -1
-    private var muxerStarted = false
-    private var startMonoUs = 0L
-    private var lastPtsUs = -1L
-    private var frameCount = 0
+    private var track = -1
+    private var frames = 0
+    private var firstCameraMs = 0L
+    private var lastPts = -1L
+    private var lastArrival = 0L
+    private var codec = 0
+    private var done = false
+    @Volatile var failure: String? = null
+        private set
+    @Volatile var finished = false
+        private set
+    @Volatile var lastProgress = SystemClock.elapsedRealtime()
+        private set
+    @Volatile var progressMs = 0L
+        private set
+    @Volatile var started = false
+        private set
+    @Volatile var partial = false
+        private set
 
-    val isRecording: Boolean
-        get() = synchronized(lock) { active }
+    private data class Video(val frame: AvFrame, val packet: Packet, val time: Long, val arrival: Long)
+    private val videoQueue = ArrayDeque<Video>()
+    private val audioQueue = ArrayDeque<AudioUnit>()
+    private var audioTrack = -1
+    private var audioCount = 0
+    private var audioStart = 0L
+    private var lastAudioPts = -1L
+    private var lastVideoMs = 0L
+    private var audioConfig: AudioUnit? = null
+    val hasAudio get() = audioCount > 0
 
-    fun start() {
-        synchronized(lock) {
-            if (active) return
-            val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val outFile = File(context.cacheDir, "yiclean_rec_$ts.mp4")
-            tempFile = outFile
-            muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            videoTrackIndex = -1
-            muxerStarted = false
-            startMonoUs = 0L
-            lastPtsUs = -1L
-            frameCount = 0
-            active = true
-            onLog("MP4 recording armed -> ${outFile.name}")
+    // The camera delivers audio on an independent channel. Freeze video at
+    // Stop but accept late AAC packets up to the last video frame.
+    @Synchronized fun finishVideo() {
+        finished = true
+    }
+
+    @Synchronized fun waitingForAudio(): Boolean =
+        !done && failure == null && audioTrack >= 0 && lastPts > lastAudioPts + 64000L
+
+    @Synchronized fun writeAudioFrame(frame: AvFrame) {
+        if (done || failure != null) return
+        try {
+            val units = audioUnits(frame)
+            for (unit in units) {
+                if (range != null && unit.timeMs !in range.start until range.end) continue
+                audioQueue.addLast(unit)
+                if (audioQueue.size > 200) audioQueue.removeFirst()
+            }
+            startWhenReady()
+            drainAudio()
+        } catch (e: Exception) {
+            failure = e.message ?: "Audio write failed"
+            finished = true
         }
     }
 
-    fun writeVideoFrame(frame: AvFrame) {
-        synchronized(lock) {
-            if (!active || frame.data.isEmpty()) return
-            val activeMuxer = muxer ?: return
+    private fun startWhenReady(force: Boolean = false) {
+        if (started || videoQueue.isEmpty()) return
+        val first = videoQueue.first()
+        audioQueue.removeAll { it.timeMs < first.time || it.timeMs > lastVideoMs + 3000L }
+        val a = audioQueue.firstOrNull()
+        if (!force && a == null && videoQueue.size < 100 && lastVideoMs - first.time < 3000L) return
+        audioConfig = a
+        open(first.frame, first.packet.headers!!, first.time)
+        while (videoQueue.isNotEmpty()) writeSample(videoQueue.removeFirst())
+        drainAudio()
+    }
 
-            if (!muxerStarted) {
-                if (!frame.isIFrame) return
-                val w = if (frame.videoWidth > 0) frame.videoWidth else 1920
-                val h = if (frame.videoHeight > 0) frame.videoHeight else 1080
-                val format = buildVideoFormat(frame.data, w, h, frame.isH265) ?: return
-                try {
-                    videoTrackIndex = activeMuxer.addTrack(format)
-                    activeMuxer.start()
-                    muxerStarted = true
-                    startMonoUs = SystemClock.elapsedRealtimeNanos() / 1000L
-                    lastPtsUs = -1L
-                    onLog("MP4 muxer started (${if (frame.isH265) "HEVC" else "AVC"} ${w}x${h})")
-                } catch (e: Exception) {
-                    onLog("MP4 muxer start failed: ${e.message}")
-                    abortLocked()
+    private fun drainAudio() {
+        val config = audioConfig ?: return
+        if (!started || audioTrack < 0) return
+        while (audioQueue.isNotEmpty() && audioQueue.first().timeMs <= lastVideoMs + 45) {
+            val unit = audioQueue.removeFirst()
+            if (unit.timeMs < firstCameraMs || !unit.config.contentEquals(config.config)) continue
+            val raw = (unit.timeMs - firstCameraMs) * 1000L
+            if (audioCount == 0) audioStart = raw
+            val pts = audioStart + audioCount * 1024000000L / unit.rate
+            // Preserve gaps in source time; do not generate or stretch samples.
+            if (raw - pts > 250000L) audioStart += raw - pts
+            val actual = audioStart + audioCount * 1024000000L / unit.rate
+            val info = MediaCodec.BufferInfo().apply {
+                set(0, unit.data.size, actual, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+            }
+            muxer!!.writeSampleData(audioTrack, ByteBuffer.wrap(unit.data), info)
+            lastAudioPts = actual
+            audioCount++
+        }
+    }
+
+    private fun open(frame: AvFrame, headers: ByteArray, startMs: Long) {
+        val format = buildVideoFormat(headers, frame.videoWidth.takeIf { it > 0 } ?: 1920,
+            frame.videoHeight.takeIf { it > 0 } ?: 1080, frame.isH265) ?: error("Missing video configuration")
+        val name = cameraName.replace(Regex("[^A-Za-z0-9_-]"), "_").take(24).ifBlank { "YiCam" }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US)
+            .format(Date(if (range == null) System.currentTimeMillis() else startMs))
+        val resolution = if (frame.videoHeight > 0) "_${frame.videoHeight}p" else ""
+        fileName = "YiClean_${name}_$stamp$resolution.mp4"
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/YiClean")
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+        }
+        val out = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Cannot create MP4")
+        uri = out
+        val m = resolver.openFileDescriptor(out, "rw")?.use {
+            MediaMuxer(it.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        } ?: error("Cannot open MP4")
+        muxer = m
+        track = m.addTrack(format)
+        audioConfig?.let { a ->
+            val af = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, a.rate, a.channels)
+            af.setByteBuffer("csd-0", ByteBuffer.wrap(a.config))
+            audioTrack = m.addTrack(af)
+        }
+        m.start()
+        codec = frame.codecId
+        firstCameraMs = startMs
+        started = true
+    }
+
+    @Synchronized fun writeVideoFrame(frame: AvFrame, packet: Packet, archive: Boolean) {
+        if (done || finished || (range != null && !archive)) return
+        try {
+            val now = SystemClock.elapsedRealtime()
+            val rawMs = frame.cameraMs()
+            val time = if (clock == null) rawMs else clock.position(rawMs, packet.key) ?: return
+            if (range != null) {
+                if (time < range.start) return
+                if (time >= range.end) {
+                    if (time - range.end > 2000) partial = true
+                    finished = true
                     return
                 }
-            }
-
-            if (videoTrackIndex < 0) return
-            val nowMonoUs = SystemClock.elapsedRealtimeNanos() / 1000L
-            val rawPtsUs = (nowMonoUs - startMonoUs).coerceAtLeast(0L)
-            val ptsUs = if (rawPtsUs > lastPtsUs) rawPtsUs else lastPtsUs + 33_333L
-            lastPtsUs = ptsUs
-
-            val info = MediaCodec.BufferInfo().apply {
-                offset = 0
-                size = frame.data.size
-                presentationTimeUs = ptsUs
-                flags = if (frame.isIFrame) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-            }
-            try {
-                activeMuxer.writeSampleData(videoTrackIndex, ByteBuffer.wrap(frame.data), info)
-                frameCount++
-            } catch (e: Exception) {
-                onLog("MP4 write frame error: ${e.message}")
-            }
-        }
-    }
-
-    fun stopAndSave(): Result<String> {
-        val fileToSave: File?
-        val hadFrames: Boolean
-        synchronized(lock) {
-            if (!active) return Result.failure(IllegalStateException(context.getString(R.string.media_rec_not_active)))
-            active = false
-            hadFrames = muxerStarted && frameCount > 0
-            val m = muxer
-            muxer = null
-            if (m != null) {
-                if (muxerStarted) {
-                    runCatching { m.stop() }
-                }
-                runCatching { m.release() }
-            }
-            muxerStarted = false
-            videoTrackIndex = -1
-            fileToSave = tempFile
-            tempFile = null
-        }
-
-        if (fileToSave == null || !hadFrames || !fileToSave.exists() || fileToSave.length() < 1024L) {
-            fileToSave?.delete()
-            return Result.failure(IllegalStateException(context.getString(R.string.media_rec_no_keyframe)))
-        }
-
-        return try {
-            val safeName = cameraName.replace(Regex("[^A-Za-z0-9_\\-]"), "_").take(24).ifBlank { "YiCam" }
-            val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val fileName = "YiClean_${safeName}_$ts.mp4"
-
-            val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
-                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/YiClean")
-                    put(MediaStore.Video.Media.IS_PENDING, 1)
+                if (time - range.start > progressMs) {
+                    if (time - range.start - progressMs > 3000) partial = true
+                    progressMs = time - range.start
+                    lastProgress = now
                 }
             }
-
-            val resolver = context.contentResolver
-            val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                ?: error(context.getString(R.string.media_store_create_failed))
-
-            resolver.openOutputStream(uri)?.use { out ->
-                FileInputStream(fileToSave).use { input ->
-                    input.copyTo(out)
+            if (packet.sample.isEmpty()) return
+            val v = Video(frame, packet, time, now)
+            if (!started) {
+                if (videoQueue.isEmpty()) {
+                    if (!packet.key || packet.headers == null) return
+                    if (range != null && time - range.start > 3000) partial = true
                 }
-            } ?: error(context.getString(R.string.media_store_stream_failed))
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val doneValues = ContentValues().apply {
-                    put(MediaStore.Video.Media.IS_PENDING, 0)
-                }
-                resolver.update(uri, doneValues, null, null)
+                lastVideoMs = time
+                videoQueue.addLast(v)
+                startWhenReady()
+            } else {
+                lastVideoMs = time
+                writeSample(v)
+                drainAudio()
             }
-            fileToSave.delete()
-            Result.success(fileName)
         } catch (e: Exception) {
-            fileToSave.delete()
-            Result.failure(e)
+            failure = e.message ?: "MP4 write failed"
+            finished = true
         }
     }
 
-    private fun abortLocked() {
-        active = false
+    private fun writeSample(v: Video) {
+        val (frame, packet, time, now) = v
+        check(frame.codecId == codec) { "Video format changed" }
+        val sourceUs = (time - firstCameraMs) * 1000L
+        val elapsedUs = (now - lastArrival).coerceIn(1, 200) * 1000
+        val pts = when {
+            frames == 0 -> 0L
+            sourceUs > lastPts -> sourceUs
+            else -> lastPts + elapsedUs
+        }
+        val info = MediaCodec.BufferInfo().apply {
+            set(0, packet.sample.size, pts, if (packet.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+        }
+        muxer!!.writeSampleData(track, ByteBuffer.wrap(packet.sample), info)
+        lastArrival = now
+        lastPts = pts
+        frames++
+        if (range == null || frames == 1) lastProgress = now
+    }
+
+    @Synchronized fun stopAndSave(): Result<String> {
+        if (done) return Result.failure(IllegalStateException("Recorder already closed"))
+        done = true
+        if (failure == null) runCatching { startWhenReady(force = true); drainAudio() }
+            .onFailure { failure = it.message ?: "Failed to write streams" }
         val m = muxer
         muxer = null
-        if (m != null) {
-            runCatching { m.release() }
+        val out = uri
+        return try {
+            failure?.let { error(it) }
+            if (frames == 0 || m == null || out == null) {
+                error(if (range == null) context.getString(R.string.media_rec_no_keyframe)
+                      else "No decodable video in this range. Check the timeline or try a longer interval.")
+            }
+            m.stop()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                check(resolver.update(out, ContentValues().apply {
+                    put(MediaStore.Video.Media.IS_PENDING, 0)
+                }, null, null) == 1) { "Could not publish video" }
+            }
+            android.util.Log.i("YiExport", "saved frames=$frames audio=$audioCount audioUs=$lastAudioPts durationUs=$lastPts partial=$partial")
+            onLog("MP4 saved ($frames frames)")
+            Result.success(fileName)
+        } catch (e: Exception) {
+            out?.let { runCatching { resolver.delete(it, null, null) } }
+            Result.failure(e)
+        } finally {
+            runCatching { m?.release() }
         }
-        tempFile?.delete()
-        tempFile = null
-        muxerStarted = false
-        videoTrackIndex = -1
     }
 
     companion object {
         data class H264Csd(val sps: ByteArray, val pps: ByteArray)
 
-        fun splitAnnexBNals(data: ByteArray): List<ByteArray> {
-            val starts = mutableListOf<Int>()
-            var i = 0
-            while (i + 3 < data.size) {
-                if (data[i].toInt() == 0 && data[i + 1].toInt() == 0) {
-                    if (data[i + 2].toInt() == 1) {
-                        starts.add(i + 3)
-                        i += 3
-                        continue
-                    } else if (i + 3 < data.size && data[i + 2].toInt() == 0 && data[i + 3].toInt() == 1) {
-                        starts.add(i + 4)
-                        i += 4
-                        continue
-                    }
-                }
-                i++
-            }
-            if (starts.isEmpty()) return emptyList()
-            val nals = ArrayList<ByteArray>(starts.size)
-            for (idx in starts.indices) {
-                val start = starts[idx]
-                var end = if (idx + 1 < starts.size) starts[idx + 1] - 3 else data.size
-                while (end > start && data[end - 1].toInt() == 0) end--
-                if (end > start) {
-                    nals.add(data.copyOfRange(start, end))
-                }
-            }
-            return nals
-        }
+        fun splitAnnexBNals(data: ByteArray) = VideoPackets.split(data)
 
         fun extractH264Csd(keyframeAnnexB: ByteArray): H264Csd? {
             var sps: ByteArray? = null

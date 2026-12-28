@@ -148,8 +148,9 @@ object YiIoCtrl {
     const val IOTYPE_USER_PTZ_JUMP_TO_POINT = 16405
 
     const val RESOLUTION_AUTO = 0
-    const val RESOLUTION_SD = 1
-    const val RESOLUTION_HD = 2
+    // YI quality values: high=1 and standard=2 for both live and archive playback.
+    const val RESOLUTION_HD = 1
+    const val RESOLUTION_SD = 2
 
     fun buildTnpStartRealtime(useCount: Byte, resolution: Int): ByteArray =
         byteArrayOf(useCount, resolution.toByte(), 1, 0)

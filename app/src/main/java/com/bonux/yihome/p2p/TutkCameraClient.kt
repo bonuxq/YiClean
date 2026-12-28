@@ -559,7 +559,7 @@ class TutkCameraClient(
                         listener.onPlaybackTimestamp(frame.timestampSec.toLong() * 1000L)
                     }
                 }
-                listener.onVideoFrame(frame)
+                listener.onVideoFrame(frame, isSdPlaybackMode)
             } else if (ret == AVAPIs.AV_ER_DATA_NOREADY) {
                 noDataCount++
                 if (noDataCount > 350) {

@@ -24,7 +24,7 @@ data class ConnectionDiagnostics(
 interface CameraStreamListener {
     fun onStateChanged(state: StreamConnectionState, message: String = "")
     fun onDiagnostics(info: ConnectionDiagnostics)
-    fun onVideoFrame(frame: AvFrame)
+    fun onVideoFrame(frame: AvFrame, archive: Boolean)
     fun onAudioFrame(frame: AvFrame)
     fun onSdEvents(segments: List<SdRecordSegment>)
     fun onSdAvailableDays(dayStartMillis: List<Long>) {}

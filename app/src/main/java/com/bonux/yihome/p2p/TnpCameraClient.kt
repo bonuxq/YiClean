@@ -997,7 +997,7 @@ class TnpCameraClient(
                     listener.onPlaybackTimestamp(ready.timestampSec.toLong() * 1000L)
                 }
             }
-            listener.onVideoFrame(ready)
+            listener.onVideoFrame(ready, isRecordChannel)
         }
 
         if (singleChannel) {
