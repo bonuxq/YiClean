@@ -1,6 +1,10 @@
 package com.bonux.yihome.ui
 
 import android.Manifest
+import com.bonux.yihome.media.HeaderCache
+import com.bonux.yihome.media.ClipRange
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.filled.Download
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
@@ -185,6 +189,11 @@ fun CameraPlayerScreen(
     val textureViewRef = remember { mutableStateOf<TextureView?>(null) }
     val surfaceRef = remember { mutableStateOf<Surface?>(null) }
     val mp4RecorderRef = remember { mutableStateOf<Mp4ClipRecorder?>(null) }
+    val headers = remember(device.uid) { HeaderCache() }
+    var showRange by remember { mutableStateOf(false) }
+    var progressMs by remember { mutableLongStateOf(0L) }
+    var savingClip by remember { mutableStateOf(false) }
+    var waitingForKey by remember { mutableStateOf(false) }
 
     val videoDecoder = remember(device.uid) {
         VideoDecoder(
@@ -217,12 +226,17 @@ fun CameraPlayerScreen(
                     scope.launch(Dispatchers.Main) { diagnostics = info }
                 }
 
-                override fun onVideoFrame(frame: AvFrame) {
-                    mp4RecorderRef.value?.writeVideoFrame(frame)
+                override fun onVideoFrame(frame: AvFrame, archive: Boolean) {
+                    val rec = mp4RecorderRef.value
+                    if (rec != null || frame.isIFrame || frame.data.size < 256) {
+                        val packet = headers.parse(frame)
+                        rec?.writeVideoFrame(frame, packet, archive)
+                    }
                     videoDecoder.enqueue(frame)
                 }
 
                 override fun onAudioFrame(frame: AvFrame) {
+                    mp4RecorderRef.value?.writeAudioFrame(frame)
                     if (isAudioOn) {
                         audioDecoder.enqueue(frame)
                     }
@@ -342,26 +356,55 @@ fun CameraPlayerScreen(
         }
     }
 
-    fun toggleMp4Recording() {
+    fun seekToSdTime(targetMs: Long) {
+        isLiveMode = false
+        playbackSpeed = 1
+        activePlaybackTimeMs = targetMs
+        videoDecoder.resetStream()
+        streamClient.seekToSdRecord(targetMs)
+    }
+
+    fun toggleMp4Recording(range: ClipRange? = null, interrupted: Boolean = false) {
+        if (savingClip) return
         if (!isRecordingMp4) {
-            val rec = Mp4ClipRecorder(context, device.name, onLog = { pushLog(it) })
-            rec.start()
+            val rec = Mp4ClipRecorder(context, device.name, range, onLog = { pushLog(it) })
+            progressMs = 0
+            waitingForKey = true
+            // Starting audio mid-archive can replay a stale queue of AAC packets.
+            // Request both channels at the same cursor and reset to normal speed.
+            val start = range?.start ?: activePlaybackTimeMs.takeIf { !isLiveMode && it > 0 }
+            if (!isAudioOn) streamClient.setAudioEnabled(true)
+            if (start != null) {
+                if (playbackSpeed != 1) streamClient.setPlaybackSpeed(1)
+                seekToSdTime(start)
+            }
             mp4RecorderRef.value = rec
             isRecordingMp4 = true
             recElapsedSec = 0
         } else {
-            val rec = mp4RecorderRef.value
-            mp4RecorderRef.value = null
-            isRecordingMp4 = false
-            if (rec != null) {
-                scope.launch {
-                    val result = withContext(Dispatchers.IO) { rec.stopAndSave() }
-                    val msg = result.fold(
-                        onSuccess = { context.getString(R.string.player_video_saved, it) },
-                        onFailure = { context.getString(R.string.player_video_not_saved, it.message.orEmpty()) }
-                    )
-                    snackbarHostState.showSnackbar(msg)
+            val rec = mp4RecorderRef.value ?: return
+            savingClip = true
+            rec.finishVideo()
+            scope.launch {
+                val deadline = android.os.SystemClock.elapsedRealtime() + 2500
+                while (rec.waitingForAudio() && android.os.SystemClock.elapsedRealtime() < deadline) {
+                    delay(40)
                 }
+                if (mp4RecorderRef.value !== rec) return@launch
+                if (!isAudioOn) streamClient.setAudioEnabled(false)
+                val result = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { rec.stopAndSave() }
+                mp4RecorderRef.value = null
+                isRecordingMp4 = false
+                savingClip = false
+                val msg = result.fold(
+                    onSuccess = {
+                        if (!rec.hasAudio) "No camera audio received. Video only in Movies/YiClean/$it"
+                        else if (interrupted || rec.partial) "Partial clip saved to Movies/YiClean/$it"
+                        else context.getString(R.string.player_video_saved, it)
+                    },
+                    onFailure = { context.getString(R.string.player_video_not_saved, it.message.orEmpty()) }
+                )
+                snackbarHostState.showSnackbar(msg)
             }
         }
     }
@@ -381,14 +424,6 @@ fun CameraPlayerScreen(
         streamClient.requestSdEvents(startMs, endMs)
     }
 
-    fun seekToSdTime(targetMs: Long) {
-        isLiveMode = false
-        playbackSpeed = 1
-        activePlaybackTimeMs = targetMs
-        videoDecoder.resetStream()
-        streamClient.seekToSdRecord(targetMs)
-    }
-
     fun reconnect(forceRelay: Boolean = false) {
         stopTalkbackNow()
         isLiveMode = true
@@ -400,10 +435,20 @@ fun CameraPlayerScreen(
         streamClient.connect(forceRelayOverride = forceRelay)
     }
 
-    LaunchedEffect(isRecordingMp4) {
-        while (isRecordingMp4) {
-            delay(1000L)
-            recElapsedSec++
+    LaunchedEffect(mp4RecorderRef.value) {
+        val rec = mp4RecorderRef.value ?: return@LaunchedEffect
+        val start = android.os.SystemClock.elapsedRealtime()
+        while (mp4RecorderRef.value === rec) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            recElapsedSec = ((now - start) / 1000).toInt()
+            waitingForKey = !rec.started
+            progressMs = rec.progressMs
+            val stalled = now - rec.lastProgress > 20000L
+            if (rec.finished || stalled) {
+                toggleMp4Recording(interrupted = stalled)
+                break
+            }
+            delay(200)
         }
     }
 
@@ -617,7 +662,7 @@ fun CameraPlayerScreen(
                             color = YiColors.Danger.copy(alpha = 0.85f)
                         ) {
                             Text(
-                                text = "REC ${formatRecClock(recElapsedSec)}",
+                                text = if (savingClip) "Saving…" else if (waitingForKey) "Waiting for keyframe" else "REC ${formatRecClock(recElapsedSec)}",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -825,6 +870,7 @@ fun CameraPlayerScreen(
                         label = if (isHd) "HD" else "SD",
                         active = isHd,
                         onClick = {
+                            if (isRecordingMp4) return@ControlPill
                             isHd = !isHd
                             val res = if (isHd) YiIoCtrl.RESOLUTION_HD else YiIoCtrl.RESOLUTION_SD
                             videoDecoder.resetStream()
@@ -838,7 +884,7 @@ fun CameraPlayerScreen(
                         active = isAudioOn,
                         onClick = {
                             isAudioOn = !isAudioOn
-                            streamClient.setAudioEnabled(isAudioOn)
+                            streamClient.setAudioEnabled(isAudioOn || isRecordingMp4)
                         }
                     )
 
@@ -1001,6 +1047,12 @@ fun CameraPlayerScreen(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        FilterChip(
+                            selected = false, enabled = !isRecordingMp4,
+                            onClick = { showRange = true },
+                            leadingIcon = { Icon(Icons.Filled.Download, null, Modifier.size(16.dp), tint = YiColors.Accent) },
+                            label = { Text("Download range", color = YiColors.Accent, fontSize = 12.sp) }
+                        )
                         val dayFmt = remember { SimpleDateFormat("dd.MM", Locale.getDefault()) }
                         for (offset in 0..29) {
                             val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -offset) }
@@ -1178,6 +1230,42 @@ fun CameraPlayerScreen(
             onSetSpeakerVolume = { vol -> streamClient.setSpeakerVolume(vol) },
             onFormatSd = { streamClient.formatSdCard() },
             onReboot = { streamClient.rebootCamera() }
+        )
+    }
+
+    if (showRange) {
+        ExportDialog(selectedDayOffset,
+            if (isLiveMode) sdSegments.firstOrNull()?.startTimeMs ?: 0L else activePlaybackTimeMs,
+            hd = isHd,
+            onClose = { showRange = false },
+            onStart = { interval ->
+                showRange = false
+                if (!isRecordingMp4) {
+                    toggleMp4Recording(interval)
+                }
+            })
+    }
+
+    mp4RecorderRef.value?.range?.let { interval ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(if (savingClip) "Saving…" else if (waitingForKey) "Finding video…" else "Downloading SD video") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LinearProgressIndicator(progress = { (progressMs.toFloat() / interval.duration).coerceIn(0f,1f) },
+                        modifier = Modifier.fillMaxWidth())
+                    Text(durationLabel(progressMs) + " / " + durationLabel(interval.duration))
+                    if (videoStats.width > 0 && !waitingForKey) {
+                        Text("${videoStats.width}×${videoStats.height} · ${videoStats.codecLabel}")
+                    }
+                    Text("Keep YiClean open. Video will save to Movies/YiClean.")
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !savingClip, onClick = { toggleMp4Recording(interrupted = true) }) {
+                    Text(if (waitingForKey) "Cancel" else "Stop and save")
+                }
+            }
         )
     }
 
