@@ -1,10 +1,17 @@
 package com.bonux.yihome
 
+import com.bonux.yihome.cloud.BindCheckState
+import com.bonux.yihome.cloud.CameraAlertType
 import com.bonux.yihome.cloud.P2pTransportType
+import com.bonux.yihome.cloud.QrCodeGenerator
+import com.bonux.yihome.cloud.RawWifiAp
+import com.bonux.yihome.cloud.WifiScanAggregator
 import com.bonux.yihome.cloud.YiCloudClient
 import com.bonux.yihome.cloud.YiCloudException
 import com.bonux.yihome.cloud.YiCrypto
+import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Base64
 import com.bonux.yihome.media.AudioDecoder
 import com.bonux.yihome.media.Mp4ClipRecorder
 import com.bonux.yihome.media.TalkbackEncoder
@@ -317,5 +324,218 @@ class YiProtocolTest {
         val csd265 = Mp4ClipRecorder.extractH265Csd(h265)
         assertNotNull(csd265)
         assertEquals(21, csd265!!.size)
+    }
+
+    @Test
+    fun pairingQrPayloadAndWifiXorObfuscation() {
+        // Test zero-XOR edge case: first key char is '8', so password starting with '8' must keep '8'
+        val ssid = "Home_2.4G_Дом"
+        val pwd = "8MyPass!99"
+        val encodedSsid = YiCrypto.encodeWifiFieldForQr(ssid, obfuscatePassword = false)
+        assertEquals(ssid, String(Base64.getDecoder().decode(encodedSsid), Charsets.UTF_8))
+
+        val encodedPwd = YiCrypto.encodeWifiFieldForQr(pwd, obfuscatePassword = true)
+        val decodedPwd = String(Base64.getDecoder().decode(encodedPwd), Charsets.UTF_8)
+        assertEquals('8', decodedPwd[0]) // '8' ^ '8' == 0 -> preserved as '8'
+        assertEquals(('M'.code xor '9'.code).toChar(), decodedPwd[1])
+
+        val pairingQr = YiCrypto.buildPairingQrPayload("BIND1234", ssid, pwd)
+        assertEquals("b=BIND1234&s=$encodedSsid&p=$encodedPwd", pairingQr)
+
+        val switchQr = YiCrypto.buildSwitchWifiQrPayload("SHOWDID999", ssid, pwd)
+        assertEquals("t=1&s=$encodedSsid&p=$encodedPwd&d=SHOWDID999", switchQr)
+
+        // Verify ZXing QR matrix generation works on JVM
+        val matrix = QrCodeGenerator.encodeMatrix(pairingQr, sizePx = 128)
+        assertEquals(128, matrix.size)
+        assertEquals(128, matrix[0].size)
+        assertTrue(matrix.any { row -> row.any { it } })
+        assertTrue(matrix.any { row -> row.any { !it } })
+    }
+
+    @Test
+    fun bindCheckResponseParsingAllStates() {
+        fun makeResp(ret: Int, checkAfter: Int = 3, uid: String = "") = JSONObject().apply {
+            put("code", 20000)
+            put(
+                "data",
+                JSONObject().apply {
+                    put("ret", ret)
+                    put("check_after", checkAfter)
+                    put("uid", uid)
+                }
+            )
+        }
+
+        val waiting = YiCloudClient.parseBindCheckResponse(makeResp(0, checkAfter = 5))
+        assertEquals(BindCheckState.WAITING, waiting.state)
+        assertEquals(5, waiting.checkAfterSec)
+
+        val ok = YiCloudClient.parseBindCheckResponse(makeResp(1, uid = "NEW_UID_123"))
+        assertEquals(BindCheckState.SUCCESS, ok.state)
+        assertEquals("NEW_UID_123", ok.uid)
+
+        assertEquals(BindCheckState.ALREADY_BOUND_OR_WRONG_REGION, YiCloudClient.parseBindCheckResponse(makeResp(-5)).state)
+        assertEquals(BindCheckState.EXPIRED, YiCloudClient.parseBindCheckResponse(makeResp(-3)).state)
+        assertEquals(BindCheckState.NOT_FOUND, YiCloudClient.parseBindCheckResponse(makeResp(-2)).state)
+        assertEquals(BindCheckState.SERVER_ERROR, YiCloudClient.parseBindCheckResponse(makeResp(-1)).state)
+    }
+
+    @Test
+    fun expandedDeviceInfoAndSettingBuilders() {
+        // Test hwVer == 1 extended 256-byte DEVINFO_RESP layout
+        val v2 = ByteArray(256)
+        v2[0] = 6
+        v2[1] = 3 // lossrate
+        v2[2] = 1 // tfstat OK
+        v2[8] = 1 // hardware_version = 1 (hardVersion2)
+        v2[10] = 1 // day_night_mode Auto
+        v2[12] = 1 // v2_alarm_mode (human detect ON)
+        v2[13] = 1 // v2_ldc_mode ON
+        v2[14] = 1 // isUtc = true
+        v2[15] = 0 // alarm_sensitivity = High
+        v2[17] = 75 // speaker volume
+        v2[18] = 1 // v2_is_extend > 0
+        v2[52] = 1 // record_mode = 24/7 Continuous
+        v2[56] = 101 // v2_extend_mic_mode = Mic OFF
+        v2[57] = 2 // baby crying ON
+        v2[60] = 1 // safe_remove_sd supported
+        v2[63] = 1 // wifi_switch supported
+        v2[70] = 2 // abnormal sound ON
+
+        val info = YiIoCtrl.parseDeviceInfoResp(v2, bigEndian = true, defaultIsUtc = true)
+        assertNotNull(info)
+        info!!
+        assertTrue(info.isHumanDetectEnabled)
+        assertTrue(info.isLdcEnabled)
+        assertFalse(info.isMicEnabled)
+        assertEquals(YiIoCtrl.SENSITIVITY_HIGH, info.alarmSensitivity)
+        assertEquals(75, info.speakerVolume)
+        assertTrue(info.isContinuousRecord)
+        assertTrue(info.isBabyCryingEnabled)
+        assertTrue(info.isAbnormalSoundEnabled)
+        assertTrue(info.safeRemoveSdSupported)
+        assertTrue(info.wifiSwitchSupported)
+        assertEquals(3, info.lossRate)
+
+        // Verify setting payload builders match Yi Home 7.0.5 exact constants
+        assertEquals(100, YiByteOrder.readInt(YiIoCtrl.buildMicEnabled(true, true), 0, true))
+        assertEquals(101, YiByteOrder.readInt(YiIoCtrl.buildMicEnabled(false, true), 0, true))
+        assertEquals(2, YiByteOrder.readInt(YiIoCtrl.buildTwoStateFeature(true, true), 0, true))
+        assertEquals(1, YiByteOrder.readInt(YiIoCtrl.buildTwoStateFeature(false, true), 0, true))
+        assertEquals(1, YiByteOrder.readInt(YiIoCtrl.buildRecordMode(YiIoCtrl.RECORD_MODE_CONTINUOUS, true), 0, true))
+        assertEquals(0, YiByteOrder.readInt(YiIoCtrl.buildRecordMode(YiIoCtrl.RECORD_MODE_EVENT, true), 0, true))
+        assertEquals(2, YiByteOrder.readInt(YiIoCtrl.buildAlarmSensitivity(YiIoCtrl.SENSITIVITY_LOW, true), 0, true))
+    }
+
+    @Test
+    fun cloudAndP2pAlertsAndSharesParsing() {
+        val alertJson = JSONObject().apply {
+            put("code", 20000)
+            put(
+                "data",
+                JSONArray().apply {
+                    put(
+                        JSONObject().apply {
+                            put("id", "a1")
+                            put("uid", "CAM1")
+                            put("time", 1_766_750_400L)
+                            put("type", 4)
+                            put("play_time", 12)
+                        }
+                    )
+                    put(
+                        JSONObject().apply {
+                            put("id", "a2")
+                            put("uid", "CAM2")
+                            put("time", 1_766_750_500L)
+                            put("type", 1)
+                        }
+                    )
+                }
+            )
+        }
+        val filtered = YiCloudClient.parseAlertListResponse(alertJson, filterUid = "CAM1")
+        assertEquals(1, filtered.size)
+        assertEquals(CameraAlertType.HUMAN, filtered[0].type)
+        assertEquals(1_766_750_400_000L, filtered[0].timestampMs)
+
+        // P2P alert events (23559): count (4B) + 12B per event (category, startSec, duration)
+        val p2pBuf = ByteArray(4 + 12)
+        System.arraycopy(YiByteOrder.intToBytes(1, true), 0, p2pBuf, 0, 4)
+        System.arraycopy(YiByteOrder.intToBytes(3, true), 0, p2pBuf, 4, 4) // baby crying
+        System.arraycopy(YiByteOrder.intToBytes(1_766_760_000, true), 0, p2pBuf, 8, 4)
+        System.arraycopy(YiByteOrder.intToBytes(15, true), 0, p2pBuf, 12, 4)
+        val p2pAlerts = YiIoCtrl.parseTnpAlertEventsResp(p2pBuf, "CAM1", bigEndian = true)
+        assertEquals(1, p2pAlerts.size)
+        assertEquals(CameraAlertType.BABY_CRYING, p2pAlerts[0].type)
+        assertTrue(p2pAlerts[0].fromP2p)
+
+        // Shares parsing (skips cancelled state 3, filters by uid)
+        val shareJson = JSONObject().apply {
+            put("code", 20000)
+            put(
+                "data",
+                JSONArray().apply {
+                    put(
+                        JSONObject().apply {
+                            put("shareId", 101)
+                            put("sharedToEmail", "family@example.com")
+                            put("sharedState", 2)
+                            put(
+                                "shareDevices",
+                                JSONArray().apply {
+                                    put(JSONObject().apply { put("uid", "CAM1"); put("shareRight", 7) })
+                                }
+                            )
+                        }
+                    )
+                    put(
+                        JSONObject().apply {
+                            put("shareId", 102)
+                            put("sharedToEmail", "cancelled@example.com")
+                            put("sharedState", 3)
+                            put(
+                                "shareDevices",
+                                JSONArray().apply {
+                                    put(JSONObject().apply { put("uid", "CAM1"); put("shareRight", 1) })
+                                }
+                            )
+                        }
+                    )
+                }
+            )
+        }
+        val shares = YiCloudClient.parseShareListResponse(shareJson, filterUid = "CAM1", isIncoming = false)
+        assertEquals(1, shares.size)
+        assertEquals("family@example.com", shares[0].email)
+        assertEquals(7, shares[0].shareRight)
+    }
+
+    @Test
+    fun wifiScanAggregatorDeduplicatesAndPrioritizes24Ghz() {
+        val raw = listOf(
+            RawWifiAp("", 2437, -40, "[WPA2-PSK]"), // hidden -> skipped
+            RawWifiAp("Fast5G", 5180, -35, "[WPA2-PSK-CCMP]"),
+            RawWifiAp("Neighbor24", 2412, -70, "[ESS]"),
+            RawWifiAp("MyHome", 5220, -45, "[WPA2-PSK-CCMP]"),
+            RawWifiAp("MyHome", 2462, -55, "[WPA2-PSK-CCMP]"), // dual-band merged
+            RawWifiAp("Strong24", 2437, -48, "[WPA2-PSK-CCMP]")
+        )
+        val result = WifiScanAggregator.aggregate(raw, currentSsid = "MyHome")
+        assertEquals(4, result.size)
+        // Current 2.4 GHz network first, then strongest 2.4 GHz, then weaker 2.4 GHz, then 5 GHz-only last
+        assertEquals("MyHome", result[0].ssid)
+        assertTrue(result[0].isCurrent)
+        assertTrue(result[0].has24Ghz && result[0].has5Ghz)
+        assertFalse(result[0].is5GhzOnly)
+        assertEquals(-45, result[0].rssiDbm)
+
+        assertEquals("Strong24", result[1].ssid)
+        assertEquals("Neighbor24", result[2].ssid)
+        assertFalse(result[2].isSecured)
+
+        assertEquals("Fast5G", result[3].ssid)
+        assertTrue(result[3].is5GhzOnly)
     }
 }

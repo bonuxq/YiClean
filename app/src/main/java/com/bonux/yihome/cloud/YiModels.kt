@@ -41,6 +41,53 @@ data class TnpInfo(
         get() = licenseRaw.substringAfter(":", "")
 }
 
+enum class BindCheckState {
+    WAITING,
+    SUCCESS,
+    ALREADY_BOUND_OR_WRONG_REGION,
+    EXPIRED,
+    NOT_FOUND,
+    SERVER_ERROR
+}
+
+data class BindCheckResult(
+    val state: BindCheckState,
+    val ret: Int,
+    val checkAfterSec: Int = 3,
+    val uid: String = ""
+)
+
+enum class CameraAlertType {
+    MOTION,
+    HUMAN,
+    BABY_CRYING,
+    ABNORMAL_SOUND,
+    VEHICLE,
+    PET,
+    FACE,
+    OTHER
+}
+
+data class CameraAlertEvent(
+    val id: String,
+    val uid: String,
+    val timestampMs: Long,
+    val durationSec: Int = 0,
+    val type: CameraAlertType = CameraAlertType.MOTION,
+    val rawType: Int = 0,
+    val description: String = "",
+    val fromP2p: Boolean = false
+)
+
+data class ShareRecord(
+    val shareId: Int,
+    val uid: String,
+    val email: String,
+    val shareRight: Int, // 0 = view only, 1 = view + control
+    val status: Int, // 0 = pending, 1 = accepted
+    val isIncoming: Boolean = false
+)
+
 data class CameraDeviceInfo(
     val interfaceVersion: Int = 0,
     val hardwareVersion: Int = 0,
@@ -53,13 +100,60 @@ data class CameraDeviceInfo(
     val flipped: Boolean = false,
     val dayNightMode: Int = 1, // 1=Auto, 2=Off, 3=Always On
     val speakerVolume: Int = 0,
-    val recordMode: Int = 0,
+    val recordMode: Int = 0, // 0=Event/Motion only, 1=24/7 Continuous, 2=Smart
     val presets: List<Int> = emptyList(),
     val motionTracking: Boolean = false,
-    val hasPtzSection: Boolean = false
+    val hasPtzSection: Boolean = false,
+    // Extended settings from DEVINFO_RESP (817)
+    val ldcMode: Int = 0, // 0=Off, !=0=On
+    val micMode: Int = 0, // 101=Mic Off, else Mic On
+    val alarmSensitivity: Int = 1, // 0=High, 1=Medium, 2=Low
+    val humanDetectMode: Int = 0, // 1=On (v2_alarm_mode or v1_extend_human_detect)
+    val alarmState: Int = -1, // -1=unknown, 0=Off, 1=On (hw 252/253)
+    val babyCryingMode: Int = 0, // 0=unsupported, 1=Off, 2=On
+    val abnormalSoundMode: Int = 0, // 0=unsupported, 1=Off, 2=On
+    val alarmRingMode: Int = 0, // 0=unsupported, 1=Off, 2=On
+    val safeRemoveSdSupported: Boolean = false,
+    val wifiSwitchSupported: Boolean = false,
+    // Telemetry
+    val lossRate: Int = 0,
+    val internetLossRate: Int = 0,
+    val batteryPercent: Int = 0,
+    val chargerPlugin: Boolean = false,
+    val signalQuality: Int = 0
 ) {
     val hasSdCard: Boolean
         get() = tfStatus == 1 || (tfStatus == 0 && sdTotalMb > 0)
+
+    val isLdcEnabled: Boolean
+        get() = ldcMode != 0
+
+    val isMicEnabled: Boolean
+        get() = micMode != 101
+
+    val isHumanDetectEnabled: Boolean
+        get() = humanDetectMode == 1
+
+    val isBabyCryingSupported: Boolean
+        get() = babyCryingMode > 0
+
+    val isBabyCryingEnabled: Boolean
+        get() = babyCryingMode == 2
+
+    val isAbnormalSoundSupported: Boolean
+        get() = abnormalSoundMode > 0
+
+    val isAbnormalSoundEnabled: Boolean
+        get() = abnormalSoundMode == 2
+
+    val isAlarmRingSupported: Boolean
+        get() = alarmRingMode > 0
+
+    val isAlarmRingEnabled: Boolean
+        get() = alarmRingMode == 2
+
+    val isContinuousRecord: Boolean
+        get() = recordMode == 1
 
     fun formatTfStatus(context: Context): String = when (tfStatus) {
         1 -> if (sdTotalMb > 0) {

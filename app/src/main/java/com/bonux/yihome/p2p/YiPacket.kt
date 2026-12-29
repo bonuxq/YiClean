@@ -1,6 +1,9 @@
 package com.bonux.yihome.p2p
 
+import com.bonux.yihome.cloud.CameraAlertEvent
+import com.bonux.yihome.cloud.CameraAlertType
 import com.bonux.yihome.cloud.CameraDeviceInfo
+import com.bonux.yihome.cloud.YiCloudClient
 import java.nio.charset.StandardCharsets
 import java.util.Calendar
 import java.util.GregorianCalendar
@@ -119,20 +122,61 @@ object YiIoCtrl {
     const val IOTYPE_USER_IPCAM_TNP_KICK_RESP = 9033
     const val IOTYPE_UPDATE_NONCE_REQ = 65280
 
-    // Settings
+    // Settings & Alerts
+    const val IOTYPE_USER_IPCAM_SET_ALARM_REQ = 4656
+    const val IOTYPE_USER_IPCAM_SET_ALARM_RESP = 4657
     const val IOTYPE_USER_IPCAM_CLOSE_CAMERA_REQ = 4868
     const val IOTYPE_USER_IPCAM_CLOSE_CAMERA_RESP = 4876
     const val IOTYPE_USER_IPCAM_CLOSE_LIGHT_REQ = 4869
     const val IOTYPE_USER_IPCAM_CLOSE_LIGHT_RESP = 4877
     const val IOTYPE_USER_IPCAM_REBOOT_PHONE_REQ = 4873
+    const val IOTYPE_USER_IPCAM_SET_RECORD_MODE = 4874
+    const val IOTYPE_USER_IPCAM_SET_RECORD_MODE_RESP = 4875
     const val IOTYPE_USER_IPCAM_SET_TF_FORMAT = 4885
     const val IOTYPE_USER_IPCAM_SET_TF_FORMAT_RESP = 4886
     const val IOTYPE_USER_IPCAM_SET_MIRROR_FLIP = 4895
     const val IOTYPE_USER_IPCAM_SET_MIRROR_FLIP_RESP = 4896
     const val IOTYPE_USER_IPCAM_SET_DAYNIGHT_MODE = 4897
     const val IOTYPE_USER_IPCAM_SET_DAYNIGHT_MODE_RESP = 4898
+    const val IOTYPE_USER_IPCAM_SET_ALARM_MODE = 4909
+    const val IOTYPE_USER_IPCAM_SET_ALARM_MODE_RESP = 4910
+    const val IOTYPE_USER_IPCAM_SET_LDC = 4911
+    const val IOTYPE_USER_IPCAM_SET_LDC_RESP = 4912
     const val IOTYPE_USER_IPCAM_SET_SPEAKER_VOLUME = 4915
     const val IOTYPE_USER_IPCAM_SET_SPEAKER_VOLUME_RESP = 4916
+    const val IOTYPE_USER_IPCAM_SET_ALARM_SENSITIVITY = 4917
+    const val IOTYPE_USER_IPCAM_SET_ALARM_SENSITIVITY_RESP = 4918
+    const val IOTYPE_USER_IPCAM_SET_MIC_VOLUME = 4923
+    const val IOTYPE_USER_IPCAM_SET_MIC_VOLUME_RESP = 4924
+    const val IOTYPE_USER_IPCAM_SET_TF_UMOUNT = 4925
+    const val IOTYPE_USER_IPCAM_SET_TF_UMOUNT_RESP = 4926
+    const val IOTYPE_USER_IPCAM_SET_BABY_CRYING_MODE = 4927
+    const val IOTYPE_USER_IPCAM_SET_BABY_CRYING_MODE_RESP = 4928
+    const val IOTYPE_USER_IPCAM_SET_WIFI_SWITCH = 4945
+    const val IOTYPE_USER_IPCAM_SET_WIFI_SWITCH_RESP = 4946
+    const val IOTYPE_USER_IPCAM_SET_ALARM_RING = 4955
+    const val IOTYPE_USER_IPCAM_SET_ALARM_RING_RESP = 4956
+    const val IOTYPE_USER_IPCAM_SET_ABNORMAL_SOUND = 4971
+    const val IOTYPE_USER_IPCAM_SET_ABNORMAL_SOUND_RESP = 4972
+    const val IOTYPE_USER_IPCAM_GET_DAY_EVENT_LIST_REQ = 23556
+    const val IOTYPE_USER_IPCAM_GET_DAY_EVENT_LIST_RESP = 23557
+    const val IOTYPE_USER_IPCAM_GET_ALARM_EVENT_LIST_REQ = 23558
+    const val IOTYPE_USER_IPCAM_GET_ALARM_EVENT_LIST_RESP = 23559
+
+    // Official value constants verified from Yi Home 7.0.5
+    const val RECORD_MODE_EVENT = 0
+    const val RECORD_MODE_CONTINUOUS = 1
+    const val RECORD_MODE_SMART = 2
+
+    const val SENSITIVITY_HIGH = 0
+    const val SENSITIVITY_MEDIUM = 1
+    const val SENSITIVITY_LOW = 2
+
+    const val MIC_MODE_ON = 100
+    const val MIC_MODE_OFF = 101
+
+    const val WIFI_SWITCH_CANCEL = 1
+    const val WIFI_SWITCH_START = 2
 
     // PTZ
     const val IOTYPE_USER_PTZ_PRESET_ADD_REQ = 16384
@@ -261,6 +305,47 @@ object YiIoCtrl {
         return out
     }
 
+    fun buildRecordMode(mode: Int, bigEndian: Boolean): ByteArray =
+        YiByteOrder.intToBytes(mode.coerceIn(0, 2), bigEndian)
+
+    fun buildMicEnabled(enabled: Boolean, bigEndian: Boolean): ByteArray =
+        YiByteOrder.intToBytes(if (enabled) MIC_MODE_ON else MIC_MODE_OFF, bigEndian)
+
+    fun buildTwoStateFeature(enabled: Boolean, bigEndian: Boolean): ByteArray =
+        YiByteOrder.intToBytes(if (enabled) 2 else 1, bigEndian)
+
+    fun buildAlarmSensitivity(level: Int, bigEndian: Boolean): ByteArray =
+        YiByteOrder.intToBytes(level.coerceIn(0, 2), bigEndian)
+
+    fun parseTnpAlertEventsResp(data: ByteArray, uid: String, bigEndian: Boolean): List<CameraAlertEvent> {
+        if (data.size < 4) return emptyList()
+        val count = YiByteOrder.readInt(data, 0, bigEndian)
+        if (count <= 0 || data.size < 4 + count * 12) return emptyList()
+        val out = ArrayList<CameraAlertEvent>(count)
+        for (i in 0 until count) {
+            val off = 4 + i * 12
+            val category = YiByteOrder.readInt(data, off, bigEndian)
+            val startSec = YiByteOrder.readInt(data, off + 4, bigEndian)
+            val duration = YiByteOrder.readInt(data, off + 8, bigEndian)
+            if (startSec > 1_400_000_000) {
+                val tsMs = startSec.toLong() * 1000L
+                out.add(
+                    CameraAlertEvent(
+                        id = "p2p_${uid}_${startSec}_$category",
+                        uid = uid,
+                        timestampMs = tsMs,
+                        durationSec = duration.coerceAtLeast(0),
+                        type = YiCloudClient.mapCloudAlertType(category, 0),
+                        rawType = category,
+                        description = "",
+                        fromP2p = true
+                    )
+                )
+            }
+        }
+        return out.sortedByDescending { it.timestampMs }
+    }
+
     fun parseTnpEventListResp(data: ByteArray, bigEndian: Boolean, isUtc: Boolean): List<SdRecordSegment> {
         if (data.size < 12) return emptyList()
         val count = YiByteOrder.readShort(data, 0, bigEndian).toInt() and 0xFFFF
@@ -347,7 +432,9 @@ object YiIoCtrl {
     fun parseDeviceInfoResp(data: ByteArray, bigEndian: Boolean, defaultIsUtc: Boolean): CameraDeviceInfo? {
         if (data.size < 55) return null
         val ifaceVer = data[0].toInt() and 0xFF
+        val lossRate = data[1].toInt() and 0xFF
         val tfStat = data[2].toInt() and 0xFF
+        val internetLossRate = data[3].toInt() and 0xFF
         val hwVer = data[8].toInt() and 0xFF
         val total = YiByteOrder.readInt(data, 40, bigEndian)
         val free = YiByteOrder.readInt(data, 44, bigEndian)
@@ -359,15 +446,46 @@ object YiIoCtrl {
         val isUtcRaw: Int
         val dayNight: Int
         val speakerVol: Int
+        var ldcMode = 0
+        var micMode = 0
+        var alarmSensitivity = 1
+        var humanDetectMode = 0
+        var alarmState = -1
+        var babyCryingMode = 0
+        var abnormalSoundMode = 0
+        var alarmRingMode = 0
+        var safeRemoveSdSupported = false
+        var wifiSwitchSupported = false
+        var batteryPercent = 0
+        var chargerPlugin = false
+        var signalQuality = 0
+
         if (hwVer == 1) {
             dayNight = data[10].toInt() and 0xFF
+            humanDetectMode = data[12].toInt() and 0xFF
+            ldcMode = data[13].toInt() and 0xFF
             isUtcRaw = data[14].toInt() and 0xFF
+            alarmSensitivity = data[15].toInt() and 0xFF
             speakerVol = data[17].toInt() and 0xFF
+            val isExtend = data[18].toInt()
+            if (isExtend > 0 && data.size >= 256) {
+                micMode = data[56].toInt() and 0xFF
+                babyCryingMode = data[57].toInt() and 0xFF
+                safeRemoveSdSupported = (data[60].toInt() and 0xFF) > 0
+                wifiSwitchSupported = (data[63].toInt() and 0xFF) > 0
+                abnormalSoundMode = data[70].toInt() and 0xFF
+            }
         } else {
             isUtcRaw = data[9].toInt() and 0xFF
             dayNight = data[10].toInt() and 0xFF
+            alarmSensitivity = data[11].toInt() and 0xFF
+            ldcMode = data[14].toInt() and 0xFF
+            babyCryingMode = data[15].toInt() and 0xFF
+            micMode = data[16].toInt() and 0xFF
+            alarmRingMode = data[23].toInt() and 0xFF
             speakerVol = 0
         }
+
         // Matches official P2PPlayer.b0: hwVer==0 && ifaceVer<4 uses non-UTC clock
         val isUtc = if (isUtcRaw == 1 && !(hwVer == 0 && ifaceVer < 4)) {
             true
@@ -391,6 +509,23 @@ object YiIoCtrl {
             motionTrack = data[68].toInt() == 1
             hasPtz = pCount > 0 || data[68].toInt() != 0 || data[69].toInt() != 0
         }
+        if (hwVer != 1 && data.size >= 91) {
+            abnormalSoundMode = data[88].toInt() and 0xFF
+            humanDetectMode = data[90].toInt() and 0xFF
+        }
+        if (hwVer == 252 || hwVer == 253) {
+            if (data.size >= 94) {
+                val doubleBip = data[92].toInt() and 0xFF
+                if (alarmRingMode == 0 && doubleBip > 0) {
+                    alarmRingMode = if (doubleBip == 1) 2 else 1
+                }
+                alarmState = data[93].toInt() and 0xFF
+            }
+        } else if (hwVer != 1 && data.size >= 109) {
+            chargerPlugin = data[91].toInt() == 1
+            batteryPercent = (data[92].toInt() and 0xFF).coerceIn(0, 100)
+            signalQuality = (data[94].toInt() and 0xFF).coerceIn(0, 100)
+        }
 
         return CameraDeviceInfo(
             interfaceVersion = ifaceVer,
@@ -407,7 +542,22 @@ object YiIoCtrl {
             recordMode = recordMode,
             presets = presets,
             motionTracking = motionTrack,
-            hasPtzSection = hasPtz
+            hasPtzSection = hasPtz,
+            ldcMode = ldcMode,
+            micMode = micMode,
+            alarmSensitivity = if (alarmSensitivity in 0..2) alarmSensitivity else 1,
+            humanDetectMode = humanDetectMode,
+            alarmState = alarmState,
+            babyCryingMode = babyCryingMode,
+            abnormalSoundMode = abnormalSoundMode,
+            alarmRingMode = alarmRingMode,
+            safeRemoveSdSupported = safeRemoveSdSupported,
+            wifiSwitchSupported = wifiSwitchSupported,
+            lossRate = lossRate,
+            internetLossRate = internetLossRate,
+            batteryPercent = batteryPercent,
+            chargerPlugin = chargerPlugin,
+            signalQuality = signalQuality
         )
     }
 }

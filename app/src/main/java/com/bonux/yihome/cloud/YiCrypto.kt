@@ -3,6 +3,7 @@ package com.bonux.yihome.cloud
 import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.Calendar
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -10,6 +11,7 @@ import javax.crypto.spec.SecretKeySpec
 object YiCrypto {
     private const val LOGIN_PASSWORD_HMAC_KEY = "KXLiUdAsO81ycDyEJAeETC\$KklXdz3AC"
     private const val NONCE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    private const val QR_WIFI_XOR_KEY = "89JFSjo8HUbhou5776NJOMp9i90ghg7Y78G78t68899y79HY7g7y87y9ED45Ew30O0jkkl"
     private val random = SecureRandom()
 
     fun hashLoginPassword(password: String): String {
@@ -62,6 +64,56 @@ object YiCrypto {
         if (pinCode.isEmpty()) return ""
         val key = uid.ifBlank { "04b1aa5fb31e185f" }
         return hmacSha1Base64(key, pinCode)
+    }
+
+    /**
+     * Matches official GenerateAndScanBarcodeActivity.o2(str, isPassword):
+     * - SSID (isPassword=false): Base64(UTF-8 bytes)
+     * - Password (isPassword=true): XOR each char i with QR_WIFI_XOR_KEY[i % 70]
+     *   (keeping the original char if XOR produces 0), then Base64(UTF-8 bytes).
+     */
+    fun encodeWifiFieldForQr(value: String, obfuscatePassword: Boolean): String {
+        val bytes = if (obfuscatePassword) {
+            val out = CharArray(value.length)
+            for (i in value.indices) {
+                val orig = value[i]
+                val xored = (orig.code xor QR_WIFI_XOR_KEY[i % QR_WIFI_XOR_KEY.length].code).toChar()
+                out[i] = if (xored.code == 0) orig else xored
+            }
+            String(out).toByteArray(StandardCharsets.UTF_8)
+        } else {
+            value.toByteArray(StandardCharsets.UTF_8)
+        }
+        return Base64.getEncoder().encodeToString(bytes)
+    }
+
+    /**
+     * Matches official GenerateAndScanBarcodeActivity.m2(switchWifi = false):
+     * `b=<bindKey>&s=<Base64(ssid)>&p=<Base64(xor(password))>`
+     */
+    fun buildPairingQrPayload(bindKey: String, ssid: String, wifiPassword: String): String {
+        val s = encodeWifiFieldForQr(ssid, obfuscatePassword = false)
+        val p = encodeWifiFieldForQr(wifiPassword, obfuscatePassword = true)
+        return "b=$bindKey&s=$s&p=$p"
+    }
+
+    /**
+     * Matches official GenerateAndScanBarcodeActivity.m2(switchWifi = true):
+     * `t=1&s=<Base64(ssid)>&p=<Base64(xor(password))>&d=<showDid>`
+     */
+    fun buildSwitchWifiQrPayload(showDid: String, ssid: String, wifiPassword: String): String {
+        val s = encodeWifiFieldForQr(ssid, obfuscatePassword = false)
+        val p = encodeWifiFieldForQr(wifiPassword, obfuscatePassword = true)
+        return "t=1&s=$s&p=$p&d=$showDid"
+    }
+
+    /**
+     * Matches official f0.j0() used by /v2/qrcode/get_bindkey and /v2/qrcode/check_bindkey.
+     */
+    fun utcShiftedTimestampMs(): Long {
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.MILLISECOND, -(cal.get(Calendar.ZONE_OFFSET) + cal.get(Calendar.DST_OFFSET)))
+        return cal.timeInMillis
     }
 
     fun decryptVideoIFrameInPlace(frameData: ByteArray, viewPassword: String) {

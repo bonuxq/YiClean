@@ -21,15 +21,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.VideocamOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,12 +47,15 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,22 +83,41 @@ import java.util.Locale
 fun CameraListScreen(
     session: YiSession,
     devices: List<YiDevice>,
+    incomingSharesCount: Int,
     isLoading: Boolean,
     errorMessage: String?,
+    feedbackMessage: String?,
     pinPromptDevice: YiDevice?,
     pinError: String?,
     isVerifyingPin: Boolean,
     onRefresh: () -> Unit,
+    onAddCamera: () -> Unit,
+    onOpenIncomingShares: () -> Unit,
     onOpenLanguage: () -> Unit,
     onOpenDevice: (YiDevice) -> Unit,
+    onRenameDevice: (YiDevice) -> Unit,
+    onManagePin: (YiDevice) -> Unit,
+    onSwitchWifi: (YiDevice) -> Unit,
+    onShareDevice: (YiDevice) -> Unit,
+    onUnbindDevice: (YiDevice) -> Unit,
     onDismissPin: () -> Unit,
     onSubmitPin: (String) -> Unit,
+    onConsumeFeedback: () -> Unit,
     onLogout: () -> Unit
 ) {
     val regionLabel = stringResource(session.region.displayNameRes)
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(feedbackMessage) {
+        if (!feedbackMessage.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(feedbackMessage)
+            onConsumeFeedback()
+        }
+    }
 
     Scaffold(
         containerColor = YiColors.Background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -106,6 +138,31 @@ fun CameraListScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onAddCamera) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.pairing_add_title),
+                            tint = YiColors.Accent
+                        )
+                    }
+                    if (incomingSharesCount > 0) {
+                        IconButton(onClick = onOpenIncomingShares) {
+                            Box {
+                                Icon(
+                                    imageVector = Icons.Filled.GroupAdd,
+                                    contentDescription = stringResource(R.string.share_incoming_title),
+                                    tint = YiColors.Accent
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .align(Alignment.TopEnd)
+                                        .clip(CircleShape)
+                                        .background(YiColors.Warning)
+                                )
+                            }
+                        }
+                    }
                     IconButton(onClick = onRefresh, enabled = !isLoading) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
@@ -183,7 +240,7 @@ fun CameraListScreen(
                                 .align(Alignment.Center)
                                 .padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Videocam,
@@ -201,6 +258,12 @@ fun CameraListScreen(
                                 color = YiColors.TextSecondary,
                                 style = MaterialTheme.typography.bodySmall
                             )
+                            Spacer(Modifier.height(4.dp))
+                            Button(onClick = onAddCamera) {
+                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.pairing_add_title))
+                            }
                         }
                     }
 
@@ -233,7 +296,12 @@ fun CameraListScreen(
                             items(sortedDevices, key = { it.uid }) { device ->
                                 CameraDeviceCard(
                                     device = device,
-                                    onClick = { onOpenDevice(device) }
+                                    onClick = { onOpenDevice(device) },
+                                    onRename = { onRenameDevice(device) },
+                                    onManagePin = { onManagePin(device) },
+                                    onSwitchWifi = { onSwitchWifi(device) },
+                                    onShare = { onShareDevice(device) },
+                                    onUnbind = { onUnbindDevice(device) }
                                 )
                             }
                         }
@@ -292,9 +360,15 @@ fun CameraListScreen(
 @Composable
 private fun CameraDeviceCard(
     device: YiDevice,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onRename: () -> Unit,
+    onManagePin: () -> Unit,
+    onSwitchWifi: () -> Unit,
+    onShare: () -> Unit,
+    onUnbind: () -> Unit
 ) {
     val context = LocalContext.current
+    var menuExpanded by remember { mutableStateOf(false) }
     val lastSeenFmt = remember { SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()) }
     val statusLine = remember(device.online, device.lastOnlineTimeMs, device.model, device.transportType, context) {
         buildString {
@@ -308,6 +382,10 @@ private fun CameraDeviceCard(
                 }
             }
             if (device.model.isNotBlank()) append(" · ${device.model}")
+            if (device.isShared) {
+                append(" · ")
+                append(context.getString(R.string.camera_badge_shared))
+            }
         }
     }
 
@@ -320,14 +398,14 @@ private fun CameraDeviceCard(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (device.online) 1f else 0.72f)
+            .alpha(if (device.online) 1f else 0.78f)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -426,19 +504,88 @@ private fun CameraDeviceCard(
                 )
             }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
 
             Surface(
                 shape = CircleShape,
                 color = if (device.online) YiColors.AccentDim else YiColors.SurfaceElevated,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = stringResource(R.string.camera_watch),
                         tint = if (device.online) YiColors.Accent else YiColors.Offline,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.action_more),
+                        tint = YiColors.TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = YiColors.SurfaceElevated
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.manage_rename_title), color = YiColors.TextPrimary) },
+                        leadingIcon = { Icon(Icons.Filled.Edit, null, tint = YiColors.TextSecondary) },
+                        onClick = {
+                            menuExpanded = false
+                            onRename()
+                        }
+                    )
+                    if (!device.isShared) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (device.hasPincode) R.string.manage_pin_change_title else R.string.manage_pin_set_title
+                                    ),
+                                    color = YiColors.TextPrimary
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Filled.Pin, null, tint = YiColors.TextSecondary) },
+                            onClick = {
+                                menuExpanded = false
+                                onManagePin()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.pairing_switch_wifi_title), color = YiColors.TextPrimary) },
+                            leadingIcon = { Icon(Icons.Filled.Wifi, null, tint = YiColors.TextSecondary) },
+                            onClick = {
+                                menuExpanded = false
+                                onSwitchWifi()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.share_title), color = YiColors.TextPrimary) },
+                            leadingIcon = { Icon(Icons.Filled.Share, null, tint = YiColors.TextSecondary) },
+                            onClick = {
+                                menuExpanded = false
+                                onShare()
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.manage_unbind_action), color = YiColors.Danger) },
+                        leadingIcon = { Icon(Icons.Filled.DeleteOutline, null, tint = YiColors.Danger) },
+                        onClick = {
+                            menuExpanded = false
+                            onUnbind()
+                        }
                     )
                 }
             }

@@ -5,6 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bonux.yihome.R
 import com.bonux.yihome.YiCleanApp
+import com.bonux.yihome.cloud.BindCheckResult
+import com.bonux.yihome.cloud.CameraAlertEvent
+import com.bonux.yihome.cloud.ShareRecord
 import com.bonux.yihome.cloud.YiCloudClient
 import com.bonux.yihome.cloud.YiCloudException
 import com.bonux.yihome.cloud.YiDevice
@@ -16,6 +19,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+sealed interface PairingTarget {
+    data object NewCamera : PairingTarget
+    data class SwitchWifi(val device: YiDevice) : PairingTarget
+}
+
+sealed interface ManageDialogState {
+    data class Rename(val device: YiDevice) : ManageDialogState
+    data class ManagePin(val device: YiDevice) : ManageDialogState
+    data class Unbind(val device: YiDevice) : ManageDialogState
+    data class Share(val device: YiDevice) : ManageDialogState
+    data object IncomingShares : ManageDialogState
+}
 
 data class AppUiState(
     val session: YiSession? = null,
@@ -30,7 +46,21 @@ data class AppUiState(
     val isRefreshingDevicePassword: Boolean = false,
     val pinPromptDevice: YiDevice? = null,
     val pinError: UiText? = null,
-    val isVerifyingPin: Boolean = false
+    val isVerifyingPin: Boolean = false,
+    // Pairing & Switch Wi-Fi
+    val pairingTarget: PairingTarget? = null,
+    // Account-level management dialogs
+    val manageDialog: ManageDialogState? = null,
+    val isManageBusy: Boolean = false,
+    val manageError: UiText? = null,
+    // Sharing state
+    val outgoingShares: List<ShareRecord> = emptyList(),
+    val incomingShares: List<ShareRecord> = emptyList(),
+    val isLoadingShares: Boolean = false,
+    val shareQrPayload: String? = null,
+    val isGeneratingShareQr: Boolean = false,
+    // Global one-shot feedback banner/snackbar
+    val feedbackMessage: UiText? = null
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -56,6 +86,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectRegion(region: YiRegion) {
         _state.update { it.copy(selectedRegion = region, loginError = null) }
+    }
+
+    fun clearFeedback() {
+        _state.update { it.copy(feedbackMessage = null) }
     }
 
     fun login(email: String, password: String) {
@@ -111,9 +145,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         dev
                     }
                 }
-                _state.update {
-                    it.copy(
+                val incoming = runCatching { cloud.fetchIncomingShares(session) }.getOrDefault(emptyList())
+                _state.update { st ->
+                    val updatedActive = st.activeDevice?.let { active ->
+                        fetched.firstOrNull { it.uid == active.uid }?.copy(
+                            viewPassword = active.viewPassword.ifBlank {
+                                fetched.firstOrNull { it.uid == active.uid }?.viewPassword.orEmpty()
+                            },
+                            reconnectNonce = active.reconnectNonce
+                        )
+                    }
+                    st.copy(
                         devices = fetched,
+                        incomingShares = incoming,
+                        activeDevice = updatedActive ?: st.activeDevice,
                         isLoadingDevices = false,
                         devicesError = null
                     )
@@ -283,6 +328,351 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // --- Pairing & Switch Wi-Fi ---
+
+    fun openAddCamera() {
+        _state.update { it.copy(pairingTarget = PairingTarget.NewCamera, manageDialog = null) }
+    }
+
+    fun openSwitchWifi(device: YiDevice) {
+        _state.update {
+            it.copy(
+                activeDevice = null,
+                pairingTarget = PairingTarget.SwitchWifi(device),
+                manageDialog = null
+            )
+        }
+    }
+
+    fun closePairing(refreshAfter: Boolean = false) {
+        _state.update { it.copy(pairingTarget = null) }
+        if (refreshAfter) {
+            refreshDevices()
+        }
+    }
+
+    suspend fun requestBindKey(): Result<String> {
+        val session = _state.value.session
+            ?: return Result.failure(YiCloudException(20202, "Not signed in", R.string.err_session_expired))
+        return runCatching { cloud.getBindKey(session) }
+    }
+
+    suspend fun pollBindKey(bindKey: String): Result<BindCheckResult> {
+        val session = _state.value.session
+            ?: return Result.failure(YiCloudException(20202, "Not signed in", R.string.err_session_expired))
+        return runCatching { cloud.checkBindKey(session, bindKey) }
+    }
+
+    suspend fun finishPairingRename(uid: String, cameraName: String): Result<Unit> {
+        val session = _state.value.session
+            ?: return Result.failure(YiCloudException(20202, "Not signed in", R.string.err_session_expired))
+        val trimmed = cameraName.trim()
+        val res = if (trimmed.isNotEmpty() && uid.isNotBlank()) {
+            runCatching { cloud.renameDevice(session, uid, trimmed) }
+        } else {
+            Result.success(Unit)
+        }
+        _state.update {
+            it.copy(
+                pairingTarget = null,
+                feedbackMessage = UiText.Resource(R.string.pairing_added_toast)
+            )
+        }
+        refreshDevices()
+        return res
+    }
+
+    // --- Account-level Camera Management ---
+
+    fun openRenameDialog(device: YiDevice) {
+        _state.update { it.copy(manageDialog = ManageDialogState.Rename(device), manageError = null) }
+    }
+
+    fun openManagePinDialog(device: YiDevice) {
+        _state.update { it.copy(manageDialog = ManageDialogState.ManagePin(device), manageError = null) }
+    }
+
+    fun openUnbindDialog(device: YiDevice) {
+        _state.update { it.copy(manageDialog = ManageDialogState.Unbind(device), manageError = null) }
+    }
+
+    fun openShareDialog(device: YiDevice) {
+        _state.update {
+            it.copy(
+                manageDialog = ManageDialogState.Share(device),
+                manageError = null,
+                shareQrPayload = null,
+                outgoingShares = emptyList()
+            )
+        }
+        loadOutgoingShares(device.uid)
+    }
+
+    fun openIncomingSharesDialog() {
+        _state.update { it.copy(manageDialog = ManageDialogState.IncomingShares, manageError = null) }
+        refreshIncomingShares()
+    }
+
+    fun dismissManageDialog() {
+        if (_state.value.isManageBusy) return
+        _state.update {
+            it.copy(
+                manageDialog = null,
+                manageError = null,
+                shareQrPayload = null
+            )
+        }
+    }
+
+    fun renameDevice(device: YiDevice, newName: String) {
+        val session = _state.value.session ?: return
+        val trimmed = newName.trim()
+        if (trimmed.isBlank()) {
+            _state.update { it.copy(manageError = UiText.Resource(R.string.manage_rename_empty)) }
+            return
+        }
+        _state.update { it.copy(isManageBusy = true, manageError = null) }
+        viewModelScope.launch {
+            try {
+                cloud.renameDevice(session, device.uid, trimmed)
+                _state.update { st ->
+                    st.copy(
+                        devices = st.devices.map { if (it.uid == device.uid) it.copy(name = trimmed) else it },
+                        activeDevice = st.activeDevice?.let {
+                            if (it.uid == device.uid) it.copy(name = trimmed) else it
+                        },
+                        manageDialog = null,
+                        isManageBusy = false,
+                        manageError = null,
+                        feedbackMessage = UiText.Resource(R.string.manage_rename_success)
+                    )
+                }
+            } catch (e: YiCloudException) {
+                _state.update { it.copy(isManageBusy = false, manageError = e.toUiText()) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isManageBusy = false,
+                        manageError = e.message?.takeIf { m -> m.isNotBlank() }?.let { UiText.Dynamic(it) }
+                            ?: UiText.Resource(R.string.manage_action_failed)
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateDevicePin(device: YiDevice, oldPin: String, newPin: String) {
+        val session = _state.value.session ?: return
+        _state.update { it.copy(isManageBusy = true, manageError = null) }
+        viewModelScope.launch {
+            try {
+                val trimmedOld = oldPin.trim()
+                val trimmedNew = newPin.trim()
+                cloud.updateDevicePin(session, device.uid, trimmedOld, trimmedNew)
+                val nowHasPin = trimmedNew.isNotEmpty()
+                if (nowHasPin) {
+                    store.saveDevicePinCode(device.uid, trimmedNew)
+                    runCatching { cloud.fetchDevicePasswordWithPin(session, device.uid, trimmedNew) }
+                        .getOrNull()
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { store.saveDevicePinPassword(device.uid, it) }
+                } else {
+                    store.clearDevicePinCache(device.uid)
+                }
+                _state.update { st ->
+                    st.copy(
+                        devices = st.devices.map {
+                            if (it.uid == device.uid) it.copy(hasPincode = nowHasPin) else it
+                        },
+                        activeDevice = st.activeDevice?.let {
+                            if (it.uid == device.uid) it.copy(hasPincode = nowHasPin) else it
+                        },
+                        manageDialog = null,
+                        isManageBusy = false,
+                        manageError = null,
+                        feedbackMessage = UiText.Resource(
+                            if (nowHasPin) R.string.manage_pin_saved else R.string.manage_pin_removed
+                        )
+                    )
+                }
+            } catch (e: YiCloudException) {
+                _state.update { it.copy(isManageBusy = false, manageError = e.toUiText()) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isManageBusy = false,
+                        manageError = e.message?.takeIf { m -> m.isNotBlank() }?.let { UiText.Dynamic(it) }
+                            ?: UiText.Resource(R.string.manage_action_failed)
+                    )
+                }
+            }
+        }
+    }
+
+    fun unbindDevice(device: YiDevice) {
+        val session = _state.value.session ?: return
+        _state.update { it.copy(isManageBusy = true, manageError = null) }
+        viewModelScope.launch {
+            try {
+                cloud.unbindDevice(session, device.uid)
+                store.clearDevicePinCache(device.uid)
+                _state.update { st ->
+                    st.copy(
+                        devices = st.devices.filterNot { it.uid == device.uid },
+                        activeDevice = if (st.activeDevice?.uid == device.uid) null else st.activeDevice,
+                        manageDialog = null,
+                        isManageBusy = false,
+                        manageError = null,
+                        feedbackMessage = UiText.Resource(R.string.manage_unbind_success)
+                    )
+                }
+            } catch (e: YiCloudException) {
+                _state.update { it.copy(isManageBusy = false, manageError = e.toUiText()) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isManageBusy = false,
+                        manageError = e.message?.takeIf { m -> m.isNotBlank() }?.let { UiText.Dynamic(it) }
+                            ?: UiText.Resource(R.string.manage_action_failed)
+                    )
+                }
+            }
+        }
+    }
+
+    // --- Camera Sharing ---
+
+    fun loadOutgoingShares(uid: String) {
+        val session = _state.value.session ?: return
+        _state.update { it.copy(isLoadingShares = true, manageError = null) }
+        viewModelScope.launch {
+            try {
+                val shares = cloud.fetchOutgoingShares(session, uid)
+                _state.update { it.copy(outgoingShares = shares, isLoadingShares = false) }
+            } catch (e: YiCloudException) {
+                _state.update { it.copy(isLoadingShares = false, manageError = e.toUiText()) }
+            } catch (_: Exception) {
+                _state.update { it.copy(isLoadingShares = false) }
+            }
+        }
+    }
+
+    fun inviteShareByEmail(uid: String, email: String, shareRight: Int) {
+        val session = _state.value.session ?: return
+        if (email.trim().isBlank() || !email.contains("@")) {
+            _state.update { it.copy(manageError = UiText.Resource(R.string.err_invalid_email)) }
+            return
+        }
+        _state.update { it.copy(isManageBusy = true, manageError = null) }
+        viewModelScope.launch {
+            try {
+                cloud.inviteShareByEmail(session, uid, email, shareRight)
+                val updated = runCatching { cloud.fetchOutgoingShares(session, uid) }.getOrDefault(emptyList())
+                _state.update {
+                    it.copy(
+                        outgoingShares = updated,
+                        isManageBusy = false,
+                        manageError = null,
+                        feedbackMessage = UiText.Resource(R.string.share_invite_sent)
+                    )
+                }
+            } catch (e: YiCloudException) {
+                _state.update { it.copy(isManageBusy = false, manageError = e.toUiText()) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isManageBusy = false,
+                        manageError = e.message?.takeIf { m -> m.isNotBlank() }?.let { UiText.Dynamic(it) }
+                            ?: UiText.Resource(R.string.manage_action_failed)
+                    )
+                }
+            }
+        }
+    }
+
+    fun generateShareQr(uid: String, shareRight: Int) {
+        val session = _state.value.session ?: return
+        _state.update { it.copy(isGeneratingShareQr = true, manageError = null) }
+        viewModelScope.launch {
+            try {
+                val qrPayload = cloud.generateShareQrPayload(session, uid, shareRight)
+                _state.update { it.copy(shareQrPayload = qrPayload, isGeneratingShareQr = false) }
+            } catch (e: YiCloudException) {
+                _state.update { it.copy(isGeneratingShareQr = false, manageError = e.toUiText()) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isGeneratingShareQr = false,
+                        manageError = e.message?.takeIf { m -> m.isNotBlank() }?.let { UiText.Dynamic(it) }
+                            ?: UiText.Resource(R.string.manage_action_failed)
+                    )
+                }
+            }
+        }
+    }
+
+    fun revokeShare(shareId: Int, uid: String) {
+        val session = _state.value.session ?: return
+        _state.update { it.copy(isManageBusy = true, manageError = null) }
+        viewModelScope.launch {
+            try {
+                cloud.revokeShare(session, shareId, uid)
+                _state.update { st ->
+                    st.copy(
+                        outgoingShares = st.outgoingShares.filterNot { it.shareId == shareId },
+                        isManageBusy = false,
+                        feedbackMessage = UiText.Resource(R.string.share_revoked)
+                    )
+                }
+            } catch (e: YiCloudException) {
+                _state.update { it.copy(isManageBusy = false, manageError = e.toUiText()) }
+            } catch (_: Exception) {
+                _state.update { it.copy(isManageBusy = false, manageError = UiText.Resource(R.string.manage_action_failed)) }
+            }
+        }
+    }
+
+    fun refreshIncomingShares() {
+        val session = _state.value.session ?: return
+        _state.update { it.copy(isLoadingShares = true, manageError = null) }
+        viewModelScope.launch {
+            val list = runCatching { cloud.fetchIncomingShares(session) }.getOrDefault(emptyList())
+            _state.update { it.copy(incomingShares = list, isLoadingShares = false) }
+        }
+    }
+
+    fun respondIncomingShare(shareId: Int, accept: Boolean) {
+        val session = _state.value.session ?: return
+        _state.update { it.copy(isManageBusy = true, manageError = null) }
+        viewModelScope.launch {
+            try {
+                cloud.respondIncomingShare(session, shareId, accept)
+                _state.update { st ->
+                    st.copy(
+                        incomingShares = st.incomingShares.filterNot { it.shareId == shareId },
+                        isManageBusy = false,
+                        feedbackMessage = UiText.Resource(
+                            if (accept) R.string.share_accepted else R.string.share_declined
+                        )
+                    )
+                }
+                if (accept) refreshDevices()
+            } catch (e: YiCloudException) {
+                _state.update { it.copy(isManageBusy = false, manageError = e.toUiText()) }
+            } catch (_: Exception) {
+                _state.update { it.copy(isManageBusy = false, manageError = UiText.Resource(R.string.manage_action_failed)) }
+            }
+        }
+    }
+
+    // --- Cloud Alerts ---
+
+    suspend fun fetchCloudAlertsForDevice(uid: String, daysBack: Int = 7): List<CameraAlertEvent> {
+        val session = _state.value.session ?: return emptyList()
+        return runCatching { cloud.fetchDeviceAlerts(session, uid, daysBack = daysBack, limit = 60) }
+            .getOrDefault(emptyList())
+    }
+
     fun closePlayer() {
         _state.value.activeDevice?.uid?.let { passwordRetryCountByUid.remove(it) }
         _state.update { it.copy(activeDevice = null, isRefreshingDevicePassword = false) }
@@ -298,6 +688,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 devices = emptyList(),
                 activeDevice = null,
                 pinPromptDevice = null,
+                pairingTarget = null,
+                manageDialog = null,
+                outgoingShares = emptyList(),
+                incomingShares = emptyList(),
                 devicesError = null,
                 loginError = message
             )

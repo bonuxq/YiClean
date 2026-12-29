@@ -214,4 +214,160 @@
     <string name="media_rec_no_keyframe">No keyframe recorded yet</string>
     <string name="media_store_create_failed">MediaStore refused to create file</string>
     <string name="media_store_stream_failed">Failed to open output stream</string>
+    <string name="p2p_sd_ejected">microSD card safely unmounted</string>
+    <string name="err_share_max_limit">Maximum number of shared users reached</string>
+
+    <!-- Common actions -->
+    <string name="action_more">More</string>
+    <string name="action_save">Save</string>
+    <string name="camera_badge_shared">Shared</string>
+    <string name="player_switch_camera">Switch camera</string>
+
+    <!-- QR Pairing & Switch Wi-Fi -->
+    <string name="pairing_add_title">Add camera</string>
+    <string name="pairing_switch_wifi_title">Switch Wi-Fi</string>
+    <string name="pairing_switch_wifi_short">Wi-Fi</string>
+    <string name="pairing_prep_title">Prepare the camera</string>
+    <string name="pairing_prep_new_body">1. Power on the camera and wait 20 seconds.\n2. Hold the RESET button until the yellow light blinks and you hear “Waiting to connect”.\n3. Enter your 2.4 GHz Wi-Fi network name and password below.</string>
+    <string name="pairing_prep_switch_body">1. Make sure the camera is blinking yellow and waiting to connect (press RESET if needed).\n2. Enter the new 2.4 GHz Wi-Fi name and password.\n3. Point the camera lens at the generated QR code.</string>
+    <string name="pairing_wifi_ssid_label">Wi-Fi network name (SSID)</string>
+    <string name="pairing_wifi_password_label">Wi-Fi password</string>
+    <string name="pairing_wifi_detect">Detect current Wi-Fi</string>
+    <string name="pairing_wifi_24ghz_note">Most Yi Home cameras only support 2.4 GHz Wi-Fi (not 5 GHz).</string>
+    <string name="pairing_wifi_ssid_required">Enter your Wi-Fi network name (SSID)</string>
+    <string name="pairing_wifi_ssid_manual_hint">Android hid the current Wi-Fi name — type your 2.4 GHz SSID manually.</string>
+    <string name="pairing_wifi_list_title">Nearby Wi-Fi networks</string>
+    <string name="pairing_wifi_scanning">Scanning…</string>
+    <string name="pairing_wifi_permission_explain">Allow Location access so Android lets YiClean scan and list nearby Wi-Fi networks (or enter SSID manually below).</string>
+    <string name="pairing_wifi_scan_btn">Scan Wi-Fi networks</string>
+    <string name="pairing_wifi_location_off">Turn on system Location (GPS) so Android can return nearby Wi-Fi networks.</string>
+    <string name="pairing_wifi_open_location">Open Location settings</string>
+    <string name="pairing_wifi_list_empty">No nearby Wi-Fi networks found yet — tap Refresh or enter SSID manually.</string>
+    <string name="pairing_wifi_5ghz_warning">This network was detected on 5 GHz only — most Yi Home cameras require 2.4 GHz Wi-Fi.</string>
+    <string name="pairing_wifi_connected_badge">Current</string>
+    <string name="pairing_generate_qr">Generate QR code</string>
+    <string name="pairing_scan_instruction">Hold the QR code 15–25 cm in front of the camera lens until you hear “QR code scan is successful”.</string>
+    <string name="pairing_tap_enlarge">Tap QR code to enlarge fullscreen</string>
+    <string name="pairing_waiting_scan">Waiting for camera to scan QR and connect to Wi-Fi…</string>
+    <string name="pairing_switch_wifi_waiting">Scan the QR code with the camera and wait until the indicator turns solid blue.</string>
+    <string name="pairing_refresh_qr">New QR code</string>
+    <string name="pairing_edit_wifi">Edit Wi-Fi</string>
+    <string name="pairing_qr_error">Failed to generate QR code. Check internet connection and try again.</string>
+    <string name="pairing_status_already_bound">Camera is already bound to another account or belongs to another region. Unbind it first or check your region.</string>
+    <string name="pairing_status_expired">QR code expired — tap “New QR code” to generate a fresh one.</string>
+    <string name="pairing_status_not_found">Pairing code not found on server — tap “New QR code”.</string>
+    <string name="pairing_status_server_error">Pairing failed on Yi server (ret=%1$d). Try generating a new QR code.</string>
+    <string name="pairing_success_title">Camera paired!</string>
+    <string name="pairing_success_subtitle">Give your new camera a name so it is easy to recognize.</string>
+    <string name="pairing_finish_btn">Save &amp; finish</string>
+    <string name="pairing_added_toast">Camera added to your account</string>
+
+    <!-- Preset room names -->
+    <string name="room_living">Living room</string>
+    <string name="room_kitchen">Kitchen</string>
+    <string name="room_bedroom">Bedroom</string>
+    <string name="room_entrance">Entrance</string>
+    <string name="room_kids">Kids room</string>
+    <string name="room_balcony">Balcony</string>
+    <string name="room_office">Office</string>
+
+    <!-- Camera account management -->
+    <string name="manage_rename_title">Rename camera</string>
+    <string name="manage_rename_short">Rename</string>
+    <string name="manage_rename_label">Camera name</string>
+    <string name="manage_rename_empty">Enter a camera name</string>
+    <string name="manage_rename_success">Camera renamed</string>
+    <string name="manage_pin_set_title">Set PIN code</string>
+    <string name="manage_pin_change_title">Change / remove PIN</string>
+    <string name="manage_pin_short">PIN code</string>
+    <string name="manage_pin_mode_change">Change PIN</string>
+    <string name="manage_pin_mode_remove">Remove PIN</string>
+    <string name="manage_pin_old_label">Current PIN</string>
+    <string name="manage_pin_new_label">New PIN (4–6 digits)</string>
+    <string name="manage_pin_confirm_label">Confirm new PIN</string>
+    <string name="manage_pin_old_required">Enter current PIN (at least 4 digits)</string>
+    <string name="manage_pin_length_error">PIN must be 4–6 digits</string>
+    <string name="manage_pin_mismatch">PIN codes do not match</string>
+    <string name="manage_pin_remove_btn">Remove PIN</string>
+    <string name="manage_pin_saved">Camera PIN updated</string>
+    <string name="manage_pin_removed">Camera PIN removed</string>
+    <string name="manage_unbind_title">Remove camera?</string>
+    <string name="manage_unbind_action">Remove camera</string>
+    <string name="manage_unbind_short">Remove</string>
+    <string name="manage_unbind_body">Remove “%1$s” from your Yi account? You will need to pair it again by QR code to reconnect.</string>
+    <string name="manage_unbind_confirm">Remove</string>
+    <string name="manage_unbind_success">Camera removed from account</string>
+    <string name="manage_action_failed">Operation failed</string>
+
+    <!-- Sharing -->
+    <string name="share_title">Share camera</string>
+    <string name="share_short">Share</string>
+    <string name="share_right_full">Live &amp; alerts</string>
+    <string name="share_right_live_only">Live only</string>
+    <string name="share_email_label">Recipient Yi email</string>
+    <string name="share_invite_btn">Invite</string>
+    <string name="share_qr_btn">Share QR</string>
+    <string name="share_current_list">Shared access</string>
+    <string name="share_none">Not shared with anyone yet</string>
+    <string name="share_status_active">Active</string>
+    <string name="share_status_pending">Invitation pending</string>
+    <string name="share_revoke">Revoke access</string>
+    <string name="share_invite_sent">Invitation sent</string>
+    <string name="share_revoked">Shared access revoked</string>
+    <string name="share_incoming_title">Shared invitations</string>
+    <string name="share_incoming_empty">No pending invitations</string>
+    <string name="share_from_fmt">From: %1$s</string>
+    <string name="share_accept">Accept</string>
+    <string name="share_decline">Decline</string>
+    <string name="share_accepted">Shared camera added</string>
+    <string name="share_declined">Invitation declined</string>
+
+    <!-- Extended P2P settings -->
+    <string name="settings_section_general">General</string>
+    <string name="settings_section_sd">Recording &amp; microSD</string>
+    <string name="settings_section_detection">Detection &amp; alerts</string>
+    <string name="settings_section_account">Network &amp; account</string>
+    <string name="settings_network_fmt">Wi-Fi: %1$s · IP: %2$s</string>
+    <string name="settings_signal_fmt">Signal %1$d%%</string>
+    <string name="settings_battery_fmt">Battery %1$d%%</string>
+    <string name="settings_loss_fmt">Loss %1$d%%</string>
+    <string name="settings_ldc">Lens distortion correction</string>
+    <string name="settings_ldc_sub">Reduces wide-angle fisheye curvature</string>
+    <string name="settings_cam_mic">Camera microphone</string>
+    <string name="settings_cam_mic_sub">Capture audio in live stream and recordings</string>
+    <string name="settings_record_mode_title">microSD recording mode</string>
+    <string name="settings_record_continuous">24/7 Continuous</string>
+    <string name="settings_record_event">Motion only</string>
+    <string name="settings_eject_sd">Safe eject SD</string>
+    <string name="settings_eject_confirm_title">Safe eject microSD?</string>
+    <string name="settings_eject_confirm_body">The camera will unmount the memory card so you can safely pull it out without data loss.</string>
+    <string name="settings_motion_detect">Motion detection</string>
+    <string name="settings_motion_detect_sub">Detect movement in the camera view</string>
+    <string name="settings_sensitivity_title">Detection sensitivity</string>
+    <string name="settings_sensitivity_low">Low</string>
+    <string name="settings_sensitivity_med">Medium</string>
+    <string name="settings_sensitivity_high">High</string>
+    <string name="settings_human_detect">Human detection</string>
+    <string name="settings_human_detect_sub">Filter alerts to human figures</string>
+    <string name="settings_baby_crying">Baby crying detection</string>
+    <string name="settings_baby_crying_sub">Alert when crying is heard</string>
+    <string name="settings_abnormal_sound">Abnormal sound detection</string>
+    <string name="settings_abnormal_sound_sub">Alert on loud sudden noises</string>
+    <string name="settings_alarm_ring">Camera alarm siren</string>
+    <string name="settings_alarm_ring_sub">Sound camera alarm when motion is detected</string>
+
+    <!-- Alerts tab -->
+    <string name="alerts_tab_title">Alerts</string>
+    <string name="alerts_empty">No recent alerts found</string>
+    <string name="alerts_source_sd">microSD</string>
+    <string name="alerts_source_cloud">Cloud</string>
+    <string name="alerts_jump_sd">Jump to microSD</string>
+    <string name="alert_type_motion">Motion detected</string>
+    <string name="alert_type_human">Person detected</string>
+    <string name="alert_type_baby_crying">Baby crying</string>
+    <string name="alert_type_sound">Abnormal sound</string>
+    <string name="alert_type_vehicle">Vehicle detected</string>
+    <string name="alert_type_pet">Pet detected</string>
+    <string name="alert_type_face">Face detected</string>
+    <string name="alert_type_other">Activity alert</string>
 </resources>

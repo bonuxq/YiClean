@@ -40,16 +40,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.ControlCamera
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SdStorage
@@ -59,6 +68,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -104,6 +115,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.bonux.yihome.R
+import com.bonux.yihome.cloud.CameraAlertEvent
+import com.bonux.yihome.cloud.CameraAlertType
 import com.bonux.yihome.cloud.CameraDeviceInfo
 import com.bonux.yihome.cloud.YiDevice
 import com.bonux.yihome.media.AudioDecoder
@@ -128,17 +141,39 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+private enum class ArchiveTab {
+    SD_RECORDINGS,
+    ALERTS
+}
+
 @Composable
 fun CameraPlayerScreen(
     device: YiDevice,
+    allDevices: List<YiDevice> = emptyList(),
     isRefreshingPassword: Boolean = false,
+    feedbackMessage: String? = null,
+    onConsumeFeedback: () -> Unit = {},
     onBack: () -> Unit,
-    onPasswordInvalid: () -> Unit
+    onSwitchDevice: (YiDevice) -> Unit = {},
+    onPasswordInvalid: () -> Unit,
+    onFetchCloudAlerts: suspend (uid: String, daysBack: Int) -> List<CameraAlertEvent> = { _, _ -> emptyList() },
+    onRenameDevice: () -> Unit = {},
+    onManagePin: () -> Unit = {},
+    onSwitchWifi: () -> Unit = {},
+    onShareDevice: () -> Unit = {},
+    onUnbindDevice: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(feedbackMessage) {
+        if (!feedbackMessage.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(feedbackMessage)
+            onConsumeFeedback()
+        }
+    }
 
     var connectionState by remember { mutableStateOf(StreamConnectionState.CONNECTING) }
     var statusMessage by remember { mutableStateOf(context.getString(R.string.p2p_connecting)) }
@@ -160,6 +195,8 @@ fun CameraPlayerScreen(
     var showPtzPanel by remember { mutableStateOf(device.likelySupportsPtz) }
     var showSettings by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
+    var showCameraSwitcher by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(ArchiveTab.SD_RECORDINGS) }
 
     // SD timeline state (30 days + available days index + interactive scrubber)
     var selectedDayOffset by remember { mutableIntStateOf(0) }
@@ -168,6 +205,14 @@ fun CameraPlayerScreen(
     var sdSegments by remember { mutableStateOf<List<SdRecordSegment>>(emptyList()) }
     var sdAvailableDayKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var scrubPreviewTimeMs by remember { mutableStateOf<Long?>(null) }
+
+    // Alerts state (cloud + P2P microSD events merged)
+    var isLoadingAlerts by remember { mutableStateOf(false) }
+    var cloudAlerts by remember(device.uid) { mutableStateOf<List<CameraAlertEvent>>(emptyList()) }
+    var p2pAlerts by remember(device.uid) { mutableStateOf<List<CameraAlertEvent>>(emptyList()) }
+    val mergedAlerts = remember(cloudAlerts, p2pAlerts) {
+        mergeAlertEvents(cloudAlerts, p2pAlerts)
+    }
 
     // Pinch-to-zoom state
     var zoomScale by remember { mutableFloatStateOf(1f) }
@@ -239,6 +284,12 @@ fun CameraPlayerScreen(
                     scope.launch(Dispatchers.Main) {
                         val keys = dayStartMillis.map { dayKeyFmt.format(Date(it)) }.toSet()
                         sdAvailableDayKeys = keys
+                    }
+                }
+
+                override fun onP2pAlertEvents(events: List<CameraAlertEvent>) {
+                    scope.launch(Dispatchers.Main) {
+                        p2pAlerts = events
                     }
                 }
 
@@ -381,6 +432,18 @@ fun CameraPlayerScreen(
         streamClient.requestSdEvents(startMs, endMs)
     }
 
+    fun refreshAlerts() {
+        isLoadingAlerts = true
+        val nowSec = (System.currentTimeMillis() / 1000L).toInt()
+        val weekAgoSec = nowSec - 7 * 86_400
+        streamClient.requestP2pAlertEvents(weekAgoSec, nowSec)
+        scope.launch {
+            val fetched = onFetchCloudAlerts(device.uid, 7)
+            cloudAlerts = fetched
+            isLoadingAlerts = false
+        }
+    }
+
     fun seekToSdTime(targetMs: Long) {
         isLiveMode = false
         playbackSpeed = 1
@@ -438,6 +501,7 @@ fun CameraPlayerScreen(
             }
             streamClient.requestSdAvailableDays(30)
             requestDaySdEvents(selectedDayOffset)
+            refreshAlerts()
         }
     }
 
@@ -749,25 +813,83 @@ fun CameraPlayerScreen(
                             tint = YiColors.TextPrimary
                         )
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = device.name,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = YiColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = buildString {
-                                append(device.model.ifBlank { device.showDid })
-                                if (diagnostics.mode.isNotBlank()) append(" · ${diagnostics.transport} ${diagnostics.mode}")
-                            },
-                            fontSize = 11.sp,
-                            color = YiColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Box(modifier = Modifier.weight(1f)) {
+                        val canSwitch = allDevices.size > 1
+                        Column(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .then(
+                                    if (canSwitch) Modifier.clickable { showCameraSwitcher = true } else Modifier
+                                )
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = device.name,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = YiColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (canSwitch) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowDropDown,
+                                        contentDescription = stringResource(R.string.player_switch_camera),
+                                        tint = YiColors.TextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = buildString {
+                                    append(device.model.ifBlank { device.showDid })
+                                    if (diagnostics.mode.isNotBlank()) append(" · ${diagnostics.transport} ${diagnostics.mode}")
+                                },
+                                fontSize = 11.sp,
+                                color = YiColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (canSwitch) {
+                            DropdownMenu(
+                                expanded = showCameraSwitcher,
+                                onDismissRequest = { showCameraSwitcher = false },
+                                containerColor = YiColors.SurfaceElevated
+                            ) {
+                                allDevices.forEach { other ->
+                                    val isCurrent = other.uid == device.uid
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (other.online) YiColors.Online else YiColors.Offline)
+                                                )
+                                                Text(
+                                                    text = other.name,
+                                                    color = if (isCurrent) YiColors.Accent else YiColors.TextPrimary,
+                                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            showCameraSwitcher = false
+                                            if (!isCurrent) onSwitchDevice(other)
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                     IconButton(onClick = { showSettings = true }) {
                         Icon(
@@ -916,7 +1038,7 @@ fun CameraPlayerScreen(
                         )
                     }
 
-                    // microSD Header + Speed Chips (when in SD mode)
+                    // Archive / Alerts Tab Header + Speed Chips (when in SD mode)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -926,32 +1048,32 @@ fun CameraPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.SdStorage,
-                                contentDescription = null,
-                                tint = YiColors.Accent,
-                                modifier = Modifier.size(18.dp)
+                            ArchiveTabPill(
+                                icon = Icons.Filled.SdStorage,
+                                label = stringResource(R.string.sd_archive_title),
+                                count = sdSegments.size,
+                                selected = activeTab == ArchiveTab.SD_RECORDINGS,
+                                onClick = { activeTab = ArchiveTab.SD_RECORDINGS }
                             )
-                            Text(
-                                text = stringResource(R.string.sd_archive_title),
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
-                                color = YiColors.TextPrimary
+                            ArchiveTabPill(
+                                icon = Icons.Filled.NotificationsActive,
+                                label = stringResource(R.string.alerts_tab_title),
+                                count = mergedAlerts.size,
+                                selected = activeTab == ArchiveTab.ALERTS,
+                                onClick = {
+                                    activeTab = ArchiveTab.ALERTS
+                                    if (mergedAlerts.isEmpty() && !isLoadingAlerts) {
+                                        refreshAlerts()
+                                    }
+                                }
                             )
-                            if (sdSegments.isNotEmpty()) {
-                                Text(
-                                    text = "(${sdSegments.size})",
-                                    fontSize = 12.sp,
-                                    color = YiColors.TextSecondary
-                                )
-                            }
                         }
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            if (!isLiveMode) {
+                            if (!isLiveMode && activeTab == ArchiveTab.SD_RECORDINGS) {
                                 listOf(1, 2, 4).forEach { spd ->
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
@@ -979,181 +1101,283 @@ fun CameraPlayerScreen(
                             }
                             TextButton(
                                 onClick = {
-                                    streamClient.requestSdAvailableDays(30)
-                                    requestDaySdEvents(selectedDayOffset)
+                                    if (activeTab == ArchiveTab.SD_RECORDINGS) {
+                                        streamClient.requestSdAvailableDays(30)
+                                        requestDaySdEvents(selectedDayOffset)
+                                    } else {
+                                        refreshAlerts()
+                                    }
                                 },
-                                enabled = !isLoadingSd
+                                enabled = if (activeTab == ArchiveTab.SD_RECORDINGS) !isLoadingSd else !isLoadingAlerts
                             ) {
+                                val busy = if (activeTab == ArchiveTab.SD_RECORDINGS) isLoadingSd else isLoadingAlerts
                                 Text(
-                                    text = if (isLoadingSd) "…" else stringResource(R.string.action_refresh),
+                                    text = if (busy) "…" else stringResource(R.string.action_refresh),
                                     fontSize = 12.sp
                                 )
                             }
                         }
                     }
 
-                    // 30-day scrollable chips with recording-availability indicator dot
-                    val todayLabel = stringResource(R.string.sd_day_today)
-                    val yesterdayLabel = stringResource(R.string.sd_day_yesterday)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val dayFmt = remember { SimpleDateFormat("dd.MM", Locale.getDefault()) }
-                        for (offset in 0..29) {
-                            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -offset) }
-                            val key = dayKeyFmt.format(cal.time)
-                            val hasRec = sdAvailableDayKeys.contains(key)
-                            val label = when (offset) {
-                                0 -> todayLabel
-                                1 -> yesterdayLabel
-                                else -> dayFmt.format(cal.time)
+                    if (activeTab == ArchiveTab.ALERTS) {
+                        val alertDateTimeFmt = remember { SimpleDateFormat("dd.MM HH:mm:ss", Locale.getDefault()) }
+                        when {
+                            isLoadingAlerts && mergedAlerts.isEmpty() -> {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = YiColors.Accent, modifier = Modifier.size(28.dp))
+                                }
                             }
-                            val selected = selectedDayOffset == offset
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    selectedDayOffset = offset
-                                    requestDaySdEvents(offset)
-                                },
-                                label = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        if (hasRec) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .clip(CircleShape)
-                                                    .background(YiColors.Online)
-                                            )
-                                        }
-                                        Text(label, fontSize = 12.sp)
-                                    }
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = YiColors.Surface,
-                                    labelColor = if (hasRec) YiColors.TextPrimary else YiColors.TextSecondary,
-                                    selectedContainerColor = YiColors.AccentDim,
-                                    selectedLabelColor = YiColors.Accent
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = selected,
-                                    borderColor = YiColors.Border,
-                                    selectedBorderColor = YiColors.Accent
-                                )
-                            )
-                        }
-                    }
-
-                    // Interactive 24h scrubber timeline bar
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        InteractiveSdTimelineBar(
-                            dayOffset = selectedDayOffset,
-                            segments = sdSegments,
-                            cursorTimeMs = scrubPreviewTimeMs ?: if (!isLiveMode) activePlaybackTimeMs else null,
-                            onScrubPreview = { scrubPreviewTimeMs = it },
-                            onSeekCommit = { targetMs ->
-                                scrubPreviewTimeMs = null
-                                seekToSdTime(targetMs)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(26.dp)
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("00:00", fontSize = 10.sp, color = YiColors.TextSecondary)
-                            Text(
-                                text = scrubPreviewTimeMs?.let {
-                                    stringResource(R.string.sd_seek_preview_fmt, timeFmt.format(Date(it)))
-                                } ?: stringResource(R.string.sd_seek_hint),
-                                fontSize = 10.sp,
-                                color = if (scrubPreviewTimeMs != null) YiColors.Accent else YiColors.TextSecondary
-                            )
-                            Text("24:00", fontSize = 10.sp, color = YiColors.TextSecondary)
-                        }
-                    }
-
-                    when {
-                        isLoadingSd -> {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(color = YiColors.Accent, modifier = Modifier.size(28.dp))
+                            mergedAlerts.isEmpty() -> {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = stringResource(R.string.alerts_empty),
+                                        color = YiColors.TextSecondary,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
                             }
-                        }
-
-                        sdSegments.isEmpty() -> {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.sd_empty_day),
-                                    color = YiColors.TextSecondary,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
-
-                        else -> {
-                            LazyColumn(
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                contentPadding = PaddingValues(bottom = 12.dp),
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                items(sdSegments) { seg ->
-                                    val startStr = timeFmt.format(Date(seg.startTimeMs))
-                                    val endStr = timeFmt.format(Date(seg.endTimeMs))
-                                    val durText = formatDuration(context, seg.durationSec)
-                                    val isPlayingThis = !isLiveMode &&
-                                        activePlaybackTimeMs >= seg.startTimeMs &&
-                                        activePlaybackTimeMs <= seg.endTimeMs + 5000L
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (isPlayingThis) YiColors.AccentDim.copy(alpha = 0.55f) else YiColors.Surface,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (isPlayingThis) YiColors.Accent else YiColors.Border
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { seekToSdTime(seg.startTimeMs) }
-                                    ) {
-                                        Row(
+                            else -> {
+                                LazyColumn(
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = PaddingValues(bottom = 12.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    items(mergedAlerts, key = { it.id }) { alert ->
+                                        val alertIcon = alertIconFor(alert.type)
+                                        val alertTitle = alertLabelFor(context, alert.type)
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = YiColors.Surface,
+                                            border = BorderStroke(1.dp, YiColors.Border),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    // Jump 5 seconds before event timestamp on microSD so the trigger is visible
+                                                    seekToSdTime((alert.timestampMs - 5_000L).coerceAtLeast(0L))
+                                                }
                                         ) {
-                                            Column {
-                                                Text(
-                                                    text = "$startStr – $endStr",
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = YiColors.TextPrimary
-                                                )
-                                                Text(
-                                                    text = stringResource(R.string.sd_duration_fmt, durText),
-                                                    fontSize = 12.sp,
-                                                    color = YiColors.TextSecondary
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(YiColors.AccentDim),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = alertIcon,
+                                                        contentDescription = null,
+                                                        tint = YiColors.Accent,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = alertTitle,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = YiColors.TextPrimary
+                                                    )
+                                                    Text(
+                                                        text = buildString {
+                                                            append(alertDateTimeFmt.format(Date(alert.timestampMs)))
+                                                            if (alert.durationSec > 0) {
+                                                                append(" · ")
+                                                                append(formatDuration(context, alert.durationSec))
+                                                            }
+                                                            append(" · ")
+                                                            append(
+                                                                context.getString(
+                                                                    if (alert.fromP2p) R.string.alerts_source_sd else R.string.alerts_source_cloud
+                                                                )
+                                                            )
+                                                        },
+                                                        fontSize = 11.sp,
+                                                        color = YiColors.TextSecondary
+                                                    )
+                                                }
+                                                Icon(
+                                                    imageVector = Icons.Filled.PlayArrow,
+                                                    contentDescription = stringResource(R.string.alerts_jump_sd),
+                                                    tint = YiColors.Accent
                                                 )
                                             }
-                                            Icon(
-                                                imageVector = Icons.Filled.PlayArrow,
-                                                contentDescription = stringResource(R.string.sd_play),
-                                                tint = YiColors.Accent
-                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // 30-day scrollable chips with recording-availability indicator dot
+                        val todayLabel = stringResource(R.string.sd_day_today)
+                        val yesterdayLabel = stringResource(R.string.sd_day_yesterday)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val dayFmt = remember { SimpleDateFormat("dd.MM", Locale.getDefault()) }
+                            for (offset in 0..29) {
+                                val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -offset) }
+                                val key = dayKeyFmt.format(cal.time)
+                                val hasRec = sdAvailableDayKeys.contains(key)
+                                val label = when (offset) {
+                                    0 -> todayLabel
+                                    1 -> yesterdayLabel
+                                    else -> dayFmt.format(cal.time)
+                                }
+                                val selected = selectedDayOffset == offset
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        selectedDayOffset = offset
+                                        requestDaySdEvents(offset)
+                                    },
+                                    label = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            if (hasRec) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(YiColors.Online)
+                                                )
+                                            }
+                                            Text(label, fontSize = 12.sp)
+                                        }
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = YiColors.Surface,
+                                        labelColor = if (hasRec) YiColors.TextPrimary else YiColors.TextSecondary,
+                                        selectedContainerColor = YiColors.AccentDim,
+                                        selectedLabelColor = YiColors.Accent
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = YiColors.Border,
+                                        selectedBorderColor = YiColors.Accent
+                                    )
+                                )
+                            }
+                        }
+
+                        // Interactive 24h scrubber timeline bar
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            InteractiveSdTimelineBar(
+                                dayOffset = selectedDayOffset,
+                                segments = sdSegments,
+                                cursorTimeMs = scrubPreviewTimeMs ?: if (!isLiveMode) activePlaybackTimeMs else null,
+                                onScrubPreview = { scrubPreviewTimeMs = it },
+                                onSeekCommit = { targetMs ->
+                                    scrubPreviewTimeMs = null
+                                    seekToSdTime(targetMs)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(26.dp)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("00:00", fontSize = 10.sp, color = YiColors.TextSecondary)
+                                Text(
+                                    text = scrubPreviewTimeMs?.let {
+                                        stringResource(R.string.sd_seek_preview_fmt, timeFmt.format(Date(it)))
+                                    } ?: stringResource(R.string.sd_seek_hint),
+                                    fontSize = 10.sp,
+                                    color = if (scrubPreviewTimeMs != null) YiColors.Accent else YiColors.TextSecondary
+                                )
+                                Text("24:00", fontSize = 10.sp, color = YiColors.TextSecondary)
+                            }
+                        }
+
+                        when {
+                            isLoadingSd -> {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(color = YiColors.Accent, modifier = Modifier.size(28.dp))
+                                }
+                            }
+
+                            sdSegments.isEmpty() -> {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.sd_empty_day),
+                                        color = YiColors.TextSecondary,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+
+                            else -> {
+                                LazyColumn(
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = PaddingValues(bottom = 12.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    items(sdSegments) { seg ->
+                                        val startStr = timeFmt.format(Date(seg.startTimeMs))
+                                        val endStr = timeFmt.format(Date(seg.endTimeMs))
+                                        val durText = formatDuration(context, seg.durationSec)
+                                        val isPlayingThis = !isLiveMode &&
+                                            activePlaybackTimeMs >= seg.startTimeMs &&
+                                            activePlaybackTimeMs <= seg.endTimeMs + 5000L
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (isPlayingThis) YiColors.AccentDim.copy(alpha = 0.55f) else YiColors.Surface,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isPlayingThis) YiColors.Accent else YiColors.Border
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { seekToSdTime(seg.startTimeMs) }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Column {
+                                                    Text(
+                                                        text = "$startStr – $endStr",
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = YiColors.TextPrimary
+                                                    )
+                                                    Text(
+                                                        text = stringResource(R.string.sd_duration_fmt, durText),
+                                                        fontSize = 12.sp,
+                                                        color = YiColors.TextSecondary
+                                                    )
+                                                }
+                                                Icon(
+                                                    imageVector = Icons.Filled.PlayArrow,
+                                                    contentDescription = stringResource(R.string.sd_play),
+                                                    tint = YiColors.Accent
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1174,10 +1398,30 @@ fun CameraPlayerScreen(
             onSetCameraEnabled = { enabled -> streamClient.setCameraEnabled(enabled) },
             onSetLedEnabled = { enabled -> streamClient.setLedEnabled(enabled) },
             onSetImageFlip = { flipped -> streamClient.setImageFlip(flipped) },
+            onSetLdcEnabled = { enabled -> streamClient.setLdcEnabled(enabled) },
+            onSetMicEnabled = { enabled -> streamClient.setMicEnabled(enabled) },
             onSetDayNightMode = { mode -> streamClient.setDayNightMode(mode) },
             onSetSpeakerVolume = { vol -> streamClient.setSpeakerVolume(vol) },
+            onSetRecordMode = { mode -> streamClient.setRecordMode(mode) },
+            onSafeEjectSd = { streamClient.safeEjectSdCard() },
             onFormatSd = { streamClient.formatSdCard() },
-            onReboot = { streamClient.rebootCamera() }
+            onSetMotionDetection = { enabled -> streamClient.setMotionDetectionEnabled(enabled) },
+            onSetAlarmSensitivity = { lvl -> streamClient.setAlarmSensitivity(lvl) },
+            onSetHumanDetection = { enabled -> streamClient.setHumanDetectionEnabled(enabled) },
+            onSetBabyCrying = { enabled -> streamClient.setBabyCryingEnabled(enabled) },
+            onSetAbnormalSound = { enabled -> streamClient.setAbnormalSoundEnabled(enabled) },
+            onSetAlarmRing = { enabled -> streamClient.setAlarmRingEnabled(enabled) },
+            onRename = onRenameDevice,
+            onManagePin = onManagePin,
+            onSwitchWifi = {
+                if (deviceInfo?.wifiSwitchSupported == true) {
+                    streamClient.setWifiSwitchMode(YiIoCtrl.WIFI_SWITCH_START)
+                }
+                onSwitchWifi()
+            },
+            onShare = onShareDevice,
+            onReboot = { streamClient.rebootCamera() },
+            onUnbind = onUnbindDevice
         )
     }
 
@@ -1450,4 +1694,84 @@ private fun setImmersiveMode(activity: Activity, immersive: Boolean) {
     } else {
         controller.show(WindowInsetsCompat.Type.systemBars())
     }
+}
+
+@Composable
+private fun ArchiveTabPill(
+    icon: ImageVector,
+    label: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) YiColors.AccentDim else YiColors.Surface,
+        border = BorderStroke(1.dp, if (selected) YiColors.Accent else YiColors.Border),
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) YiColors.Accent else YiColors.TextSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) YiColors.Accent else YiColors.TextPrimary
+            )
+            if (count > 0) {
+                Text(
+                    text = "$count",
+                    fontSize = 11.sp,
+                    color = if (selected) YiColors.Accent else YiColors.TextSecondary
+                )
+            }
+        }
+    }
+}
+
+private fun mergeAlertEvents(
+    cloud: List<CameraAlertEvent>,
+    p2p: List<CameraAlertEvent>
+): List<CameraAlertEvent> {
+    if (cloud.isEmpty()) return p2p.sortedByDescending { it.timestampMs }
+    if (p2p.isEmpty()) return cloud.sortedByDescending { it.timestampMs }
+    val combined = ArrayList<CameraAlertEvent>(cloud.size + p2p.size)
+    combined.addAll(cloud)
+    for (ev in p2p) {
+        val dup = cloud.any { kotlin.math.abs(it.timestampMs - ev.timestampMs) <= 5_000L }
+        if (!dup) combined.add(ev)
+    }
+    return combined.sortedByDescending { it.timestampMs }
+}
+
+private fun alertIconFor(type: CameraAlertType): ImageVector = when (type) {
+    CameraAlertType.HUMAN -> Icons.Filled.Person
+    CameraAlertType.BABY_CRYING -> Icons.Filled.ChildCare
+    CameraAlertType.ABNORMAL_SOUND -> Icons.Filled.GraphicEq
+    CameraAlertType.VEHICLE -> Icons.Filled.DirectionsCar
+    CameraAlertType.PET -> Icons.Filled.Pets
+    CameraAlertType.FACE -> Icons.Filled.Face
+    CameraAlertType.MOTION, CameraAlertType.OTHER -> Icons.AutoMirrored.Filled.DirectionsRun
+}
+
+private fun alertLabelFor(context: Context, type: CameraAlertType): String = when (type) {
+    CameraAlertType.HUMAN -> context.getString(R.string.alert_type_human)
+    CameraAlertType.BABY_CRYING -> context.getString(R.string.alert_type_baby_crying)
+    CameraAlertType.ABNORMAL_SOUND -> context.getString(R.string.alert_type_sound)
+    CameraAlertType.VEHICLE -> context.getString(R.string.alert_type_vehicle)
+    CameraAlertType.PET -> context.getString(R.string.alert_type_pet)
+    CameraAlertType.FACE -> context.getString(R.string.alert_type_face)
+    CameraAlertType.MOTION -> context.getString(R.string.alert_type_motion)
+    CameraAlertType.OTHER -> context.getString(R.string.alert_type_other)
 }

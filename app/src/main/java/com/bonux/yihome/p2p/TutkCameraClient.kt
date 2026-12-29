@@ -194,6 +194,13 @@ class TutkCameraClient(
         // Legacy TUTK cameras list events directly per day
     }
 
+    override fun requestP2pAlertEvents(startSec: Int, endSec: Int) {
+        ioQueue.offer(
+            YiIoCtrl.IOTYPE_USER_IPCAM_GET_ALARM_EVENT_LIST_REQ to
+                YiIoCtrl.buildTnpEpochRangeReq(startSec, endSec, bigEndian = false)
+        )
+    }
+
     override fun requestSdEvents(dayStartLocalMs: Long, dayEndLocalMs: Long) {
         pendingSdDayRange = dayStartLocalMs to dayEndLocalMs
         synchronized(sdEventsBuffer) { sdEventsBuffer.clear() }
@@ -365,6 +372,83 @@ class TutkCameraClient(
         )
     }
 
+    override fun setRecordMode(mode: Int) {
+        ioQueue.offer(
+            YiIoCtrl.IOTYPE_USER_IPCAM_SET_RECORD_MODE to
+                YiIoCtrl.buildRecordMode(mode, bigEndian = false)
+        )
+    }
+
+    override fun setLdcEnabled(enabled: Boolean) {
+        ioQueue.offer(
+            YiIoCtrl.IOTYPE_USER_IPCAM_SET_LDC to
+                YiByteOrder.intToBytes(if (enabled) 1 else 0, bigEndian = false)
+        )
+    }
+
+    override fun setMicEnabled(enabled: Boolean) {
+        ioQueue.offer(
+            YiIoCtrl.IOTYPE_USER_IPCAM_SET_MIC_VOLUME to
+                YiIoCtrl.buildMicEnabled(enabled, bigEndian = false)
+        )
+    }
+
+    override fun setMotionDetectionEnabled(enabled: Boolean) {
+        ioQueue.offer(
+            YiIoCtrl.IOTYPE_USER_IPCAM_SET_ALARM_REQ to
+                YiByteOrder.intToBytes(if (enabled) 1 else 0, bigEndian = false)
+        )
+    }
+
+    override fun setHumanDetectionEnabled(enabled: Boolean) {
+        ioQueue.offer(
+            YiIoCtrl.IOTYPE_USER_IPCAM_SET_ALARM_MODE to
+                YiByteOrder.intToBytes(if (enabled) 1 else 0, bigEndian = false)
+        )
+    }
+
+    override fun setAlarmSensitivity(level: Int) {
+        ioQueue.offer(
+            YiIoCtrl.IOTYPE_USER_IPCAM_SET_ALARM_SENSITIVITY to
+                YiIoCtrl.buildAlarmSensitivity(level, bigEndian = false)
+        )
+    }
+
+    override fun setBabyCryingEnabled(enabled: Boolean) {
+        ioQueue.offer(
+            YiIoCtrl.IOTYPE_USER_IPCAM_SET_BABY_CRYING_MODE to
+                YiIoCtrl.buildTwoStateFeature(enabled, bigEndian = false)
+        )
+    }
+
+    override fun setAbnormalSoundEnabled(enabled: Boolean) {
+        ioQueue.offer(
+            YiIoCtrl.IOTYPE_USER_IPCAM_SET_ABNORMAL_SOUND to
+                YiIoCtrl.buildTwoStateFeature(enabled, bigEndian = false)
+        )
+    }
+
+    override fun setAlarmRingEnabled(enabled: Boolean) {
+        ioQueue.offer(
+            YiIoCtrl.IOTYPE_USER_IPCAM_SET_ALARM_RING to
+                YiIoCtrl.buildTwoStateFeature(enabled, bigEndian = false)
+        )
+    }
+
+    override fun safeEjectSdCard() {
+        ioQueue.offer(
+            YiIoCtrl.IOTYPE_USER_IPCAM_SET_TF_UMOUNT to
+                YiByteOrder.intToBytes(0, bigEndian = false)
+        )
+    }
+
+    override fun setWifiSwitchMode(mode: Int) {
+        ioQueue.offer(
+            YiIoCtrl.IOTYPE_USER_IPCAM_SET_WIFI_SWITCH to
+                YiByteOrder.intToBytes(mode, bigEndian = false)
+        )
+    }
+
     override fun formatSdCard() {
         ioQueue.offer(YiIoCtrl.IOTYPE_USER_IPCAM_SET_TF_FORMAT to ByteArray(4))
     }
@@ -498,13 +582,39 @@ class TutkCameraClient(
                         requestDeviceInfo()
                     }
 
+                    YiIoCtrl.IOTYPE_USER_IPCAM_GET_ALARM_EVENT_LIST_RESP -> {
+                        val events = YiIoCtrl.parseTnpAlertEventsResp(payload, device.uid, bigEndian = false)
+                        listener.onP2pAlertEvents(events)
+                    }
+
                     YiIoCtrl.IOTYPE_USER_IPCAM_CLOSE_CAMERA_RESP,
                     YiIoCtrl.IOTYPE_USER_IPCAM_CLOSE_LIGHT_RESP,
                     YiIoCtrl.IOTYPE_USER_IPCAM_SET_MIRROR_FLIP_RESP,
                     YiIoCtrl.IOTYPE_USER_IPCAM_SET_DAYNIGHT_MODE_RESP,
                     YiIoCtrl.IOTYPE_USER_IPCAM_SET_SPEAKER_VOLUME_RESP,
+                    YiIoCtrl.IOTYPE_USER_IPCAM_SET_RECORD_MODE_RESP,
+                    YiIoCtrl.IOTYPE_USER_IPCAM_SET_LDC_RESP,
+                    YiIoCtrl.IOTYPE_USER_IPCAM_SET_MIC_VOLUME_RESP,
+                    YiIoCtrl.IOTYPE_USER_IPCAM_SET_ALARM_RESP,
+                    YiIoCtrl.IOTYPE_USER_IPCAM_SET_ALARM_MODE_RESP,
+                    YiIoCtrl.IOTYPE_USER_IPCAM_SET_ALARM_SENSITIVITY_RESP,
+                    YiIoCtrl.IOTYPE_USER_IPCAM_SET_BABY_CRYING_MODE_RESP,
+                    YiIoCtrl.IOTYPE_USER_IPCAM_SET_ABNORMAL_SOUND_RESP,
+                    YiIoCtrl.IOTYPE_USER_IPCAM_SET_ALARM_RING_RESP,
                     YiIoCtrl.IOTYPE_USER_PTZ_SET_MOTION_TRACK_RESP -> {
-                        requestDeviceInfo()
+                        val updated = YiIoCtrl.parseDeviceInfoResp(payload, bigEndian = false, defaultIsUtc = device.isRegionUtcDefault)
+                        if (updated != null) {
+                            effectiveIsUtc = updated.isUtc
+                            listener.onDeviceInfo(updated)
+                        } else {
+                            requestDeviceInfo()
+                        }
+                    }
+
+                    YiIoCtrl.IOTYPE_USER_IPCAM_SET_TF_UMOUNT_RESP -> {
+                        listener.onCommandFeedback(context.getString(R.string.p2p_sd_ejected))
+                        val updated = YiIoCtrl.parseDeviceInfoResp(payload, bigEndian = false, defaultIsUtc = device.isRegionUtcDefault)
+                        if (updated != null) listener.onDeviceInfo(updated) else requestDeviceInfo()
                     }
 
                     YiIoCtrl.IOTYPE_USER_IPCAM_SET_TF_FORMAT_RESP -> {

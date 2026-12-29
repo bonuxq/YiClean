@@ -214,4 +214,160 @@
     <string name="media_rec_no_keyframe">Не успел записаться ни один ключевой кадр</string>
     <string name="media_store_create_failed">MediaStore отказал в создании файла</string>
     <string name="media_store_stream_failed">Не удалось открыть поток записи</string>
+    <string name="p2p_sd_ejected">Карта microSD безопасно извлечена</string>
+    <string name="err_share_max_limit">Достигнуто максимальное число пользователей с общим доступом</string>
+
+    <!-- Common actions -->
+    <string name="action_more">Ещё</string>
+    <string name="action_save">Сохранить</string>
+    <string name="camera_badge_shared">Общая</string>
+    <string name="player_switch_camera">Переключить камеру</string>
+
+    <!-- QR Pairing & Switch Wi-Fi -->
+    <string name="pairing_add_title">Добавить камеру</string>
+    <string name="pairing_switch_wifi_title">Сменить Wi-Fi</string>
+    <string name="pairing_switch_wifi_short">Wi-Fi</string>
+    <string name="pairing_prep_title">Подготовьте камеру</string>
+    <string name="pairing_prep_new_body">1. Включите камеру и подождите 20 секунд.\n2. Удерживайте кнопку RESET, пока жёлтый индикатор не начнёт мигать и не прозвучит «Waiting to connect».\n3. Введите ниже название и пароль вашей сети Wi-Fi 2.4 ГГц.</string>
+    <string name="pairing_prep_switch_body">1. Убедитесь, что на камере мигает жёлтый индикатор ожидания подключения (при необходимости нажмите RESET).\n2. Введите название и пароль новой сети Wi-Fi 2.4 ГГц.\n3. Наведите объектив камеры на сгенерированный QR-код.</string>
+    <string name="pairing_wifi_ssid_label">Название сети Wi-Fi (SSID)</string>
+    <string name="pairing_wifi_password_label">Пароль Wi-Fi</string>
+    <string name="pairing_wifi_detect">Определить текущий Wi-Fi</string>
+    <string name="pairing_wifi_24ghz_note">Большинство камер Yi Home поддерживают только Wi-Fi 2.4 ГГц (не 5 ГГц).</string>
+    <string name="pairing_wifi_ssid_required">Введите название сети Wi-Fi (SSID)</string>
+    <string name="pairing_wifi_ssid_manual_hint">Android скрыл имя текущего Wi-Fi — введите SSID 2.4 ГГц вручную.</string>
+    <string name="pairing_wifi_list_title">Доступные сети Wi-Fi</string>
+    <string name="pairing_wifi_scanning">Поиск…</string>
+    <string name="pairing_wifi_permission_explain">Разрешите доступ к геолокации, чтобы Android позволил YiClean просканировать и показать список Wi-Fi сетей (или введите SSID вручную ниже).</string>
+    <string name="pairing_wifi_scan_btn">Показать список Wi-Fi</string>
+    <string name="pairing_wifi_location_off">Включите системную геолокацию (GPS), чтобы Android мог вернуть список ближайших сетей Wi-Fi.</string>
+    <string name="pairing_wifi_open_location">Открыть настройки геолокации</string>
+    <string name="pairing_wifi_list_empty">Сети Wi-Fi рядом пока не найдены — нажмите «Обновить» или введите SSID вручную.</string>
+    <string name="pairing_wifi_5ghz_warning">Эта сеть обнаружена только на 5 ГГц — большинство камер Yi Home работают только с 2.4 ГГц Wi-Fi.</string>
+    <string name="pairing_wifi_connected_badge">Текущая</string>
+    <string name="pairing_generate_qr">Сгенерировать QR-код</string>
+    <string name="pairing_scan_instruction">Держите QR-код в 15–25 см перед объективом камеры, пока не услышите «QR code scan is successful».</string>
+    <string name="pairing_tap_enlarge">Нажмите на QR-код, чтобы увеличить на весь экран</string>
+    <string name="pairing_waiting_scan">Ожидание сканирования QR и подключения камеры к Wi-Fi…</string>
+    <string name="pairing_switch_wifi_waiting">Отсканируйте QR-код камерой и дождитесь, пока индикатор не загорится ровным синим светом.</string>
+    <string name="pairing_refresh_qr">Новый QR-код</string>
+    <string name="pairing_edit_wifi">Изменить Wi-Fi</string>
+    <string name="pairing_qr_error">Не удалось сгенерировать QR-код. Проверьте интернет и попробуйте снова.</string>
+    <string name="pairing_status_already_bound">Камера уже привязана к другому аккаунту или относится к другому региону. Сначала отвяжите её или проверьте регион.</string>
+    <string name="pairing_status_expired">Срок действия QR-кода истёк — нажмите «Новый QR-код».</string>
+    <string name="pairing_status_not_found">Код привязки не найден на сервере — нажмите «Новый QR-код».</string>
+    <string name="pairing_status_server_error">Ошибка привязки на сервере Yi (ret=%1$d). Попробуйте сгенерировать новый QR-код.</string>
+    <string name="pairing_success_title">Камера добавлена!</string>
+    <string name="pairing_success_subtitle">Дайте новой камере название, чтобы её было легко узнавать.</string>
+    <string name="pairing_finish_btn">Сохранить и завершить</string>
+    <string name="pairing_added_toast">Камера добавлена в ваш аккаунт</string>
+
+    <!-- Preset room names -->
+    <string name="room_living">Гостиная</string>
+    <string name="room_kitchen">Кухня</string>
+    <string name="room_bedroom">Спальня</string>
+    <string name="room_entrance">Прихожая</string>
+    <string name="room_kids">Детская</string>
+    <string name="room_balcony">Балкон</string>
+    <string name="room_office">Кабинет</string>
+
+    <!-- Camera account management -->
+    <string name="manage_rename_title">Переименовать камеру</string>
+    <string name="manage_rename_short">Имя</string>
+    <string name="manage_rename_label">Название камеры</string>
+    <string name="manage_rename_empty">Введите название камеры</string>
+    <string name="manage_rename_success">Камера переименована</string>
+    <string name="manage_pin_set_title">Установить PIN-код</string>
+    <string name="manage_pin_change_title">Изменить / снять PIN</string>
+    <string name="manage_pin_short">PIN-код</string>
+    <string name="manage_pin_mode_change">Изменить PIN</string>
+    <string name="manage_pin_mode_remove">Снять PIN</string>
+    <string name="manage_pin_old_label">Текущий PIN</string>
+    <string name="manage_pin_new_label">Новый PIN (4–6 цифр)</string>
+    <string name="manage_pin_confirm_label">Подтвердите новый PIN</string>
+    <string name="manage_pin_old_required">Введите текущий PIN (минимум 4 цифры)</string>
+    <string name="manage_pin_length_error">PIN должен содержать 4–6 цифр</string>
+    <string name="manage_pin_mismatch">PIN-коды не совпадают</string>
+    <string name="manage_pin_remove_btn">Снять PIN</string>
+    <string name="manage_pin_saved">PIN-код камеры обновлён</string>
+    <string name="manage_pin_removed">PIN-код камеры снят</string>
+    <string name="manage_unbind_title">Удалить камеру?</string>
+    <string name="manage_unbind_action">Удалить камеру</string>
+    <string name="manage_unbind_short">Удалить</string>
+    <string name="manage_unbind_body">Отвязать «%1$s» от вашего аккаунта Yi? Для повторного подключения потребуется заново привязать её по QR-коду.</string>
+    <string name="manage_unbind_confirm">Удалить</string>
+    <string name="manage_unbind_success">Камера удалена из аккаунта</string>
+    <string name="manage_action_failed">Не удалось выполнить действие</string>
+
+    <!-- Sharing -->
+    <string name="share_title">Общий доступ</string>
+    <string name="share_short">Поделиться</string>
+    <string name="share_right_full">Просмотр и события</string>
+    <string name="share_right_live_only">Только просмотр</string>
+    <string name="share_email_label">Email аккаунта Yi получателя</string>
+    <string name="share_invite_btn">Пригласить</string>
+    <string name="share_qr_btn">QR доступа</string>
+    <string name="share_current_list">Кому открыт доступ</string>
+    <string name="share_none">Доступ ещё никому не открыт</string>
+    <string name="share_status_active">Активен</string>
+    <string name="share_status_pending">Ожидает подтверждения</string>
+    <string name="share_revoke">Отозвать доступ</string>
+    <string name="share_invite_sent">Приглашение отправлено</string>
+    <string name="share_revoked">Общий доступ отозван</string>
+    <string name="share_incoming_title">Входящие приглашения</string>
+    <string name="share_incoming_empty">Нет активных приглашений</string>
+    <string name="share_from_fmt">От: %1$s</string>
+    <string name="share_accept">Принять</string>
+    <string name="share_decline">Отклонить</string>
+    <string name="share_accepted">Общая камера добавлена</string>
+    <string name="share_declined">Приглашение отклонено</string>
+
+    <!-- Extended P2P settings -->
+    <string name="settings_section_general">Основные</string>
+    <string name="settings_section_sd">Запись и microSD</string>
+    <string name="settings_section_detection">Детекция и тревоги</string>
+    <string name="settings_section_account">Сеть и аккаунт</string>
+    <string name="settings_network_fmt">Wi-Fi: %1$s · IP: %2$s</string>
+    <string name="settings_signal_fmt">Сигнал %1$d%%</string>
+    <string name="settings_battery_fmt">Заряд %1$d%%</string>
+    <string name="settings_loss_fmt">Потери %1$d%%</string>
+    <string name="settings_ldc">Коррекция дисторсии линзы (LDC)</string>
+    <string name="settings_ldc_sub">Уменьшает искажения широкоугольного объектива</string>
+    <string name="settings_cam_mic">Микрофон камеры</string>
+    <string name="settings_cam_mic_sub">Запись звука в прямом эфире и архиве</string>
+    <string name="settings_record_mode_title">Режим записи на microSD</string>
+    <string name="settings_record_continuous">24/7 Постоянно</string>
+    <string name="settings_record_event">Только по движению</string>
+    <string name="settings_eject_sd">Извлечь SD</string>
+    <string name="settings_eject_confirm_title">Безопасно извлечь microSD?</string>
+    <string name="settings_eject_confirm_body">Камера размонтирует карту памяти, чтобы её можно было безопасно вытащить без потери данных.</string>
+    <string name="settings_motion_detect">Детекция движения</string>
+    <string name="settings_motion_detect_sub">Фиксировать движение в поле зрения камеры</string>
+    <string name="settings_sensitivity_title">Чувствительность детекции</string>
+    <string name="settings_sensitivity_low">Низкая</string>
+    <string name="settings_sensitivity_med">Средняя</string>
+    <string name="settings_sensitivity_high">Высокая</string>
+    <string name="settings_human_detect">Распознавание людей</string>
+    <string name="settings_human_detect_sub">Фильтровать тревоги только на силуэт человека</string>
+    <string name="settings_baby_crying">Детекция плача ребёнка</string>
+    <string name="settings_baby_crying_sub">Уведомление при обнаружении плача</string>
+    <string name="settings_abnormal_sound">Детекция громких звуков</string>
+    <string name="settings_abnormal_sound_sub">Уведомление о резких необычных звуках</string>
+    <string name="settings_alarm_ring">Сирена на камере</string>
+    <string name="settings_alarm_ring_sub">Включать звуковой сигнал камеры при тревоге</string>
+
+    <!-- Alerts tab -->
+    <string name="alerts_tab_title">Тревоги</string>
+    <string name="alerts_empty">Последних событий тревоги не найдено</string>
+    <string name="alerts_source_sd">microSD</string>
+    <string name="alerts_source_cloud">Облако</string>
+    <string name="alerts_jump_sd">Перейти на microSD</string>
+    <string name="alert_type_motion">Обнаружено движение</string>
+    <string name="alert_type_human">Обнаружен человек</string>
+    <string name="alert_type_baby_crying">Плач ребёнка</string>
+    <string name="alert_type_sound">Необычный звук</string>
+    <string name="alert_type_vehicle">Обнаружен автомобиль</string>
+    <string name="alert_type_pet">Обнаружено животное</string>
+    <string name="alert_type_face">Обнаружено лицо</string>
+    <string name="alert_type_other">Событие тревоги</string>
 </resources>
